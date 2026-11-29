@@ -162,10 +162,12 @@ class StorePlacement {
     final endpoint = _endpoint(node);
     final signer = RequestSigner(publicKey: publicKey, mnemonic: mnemonic);
     final now = DateTime.now();
+    // Open-ended: the contract says which Store holds which item and for how much a month, never until when. How
+    // long it is paid lives only on the ledger (escrow rows and the term:* row Central books), so the two cannot
+    // disagree.
     final body = jsonEncode({
-      'contractType': 'TimeFixed',
+      'contractType': 'OpenEnded',
       'startDateUnix': now.millisecondsSinceEpoch ~/ 1000,
-      'endDateUnix': now.add(const Duration(days: 365)).millisecondsSinceEpoch ~/ 1000,
       'totalFileSize': size,
       'fileIds': fileIds,
       'centralCharge': charge,
