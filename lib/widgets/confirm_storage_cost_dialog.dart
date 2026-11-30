@@ -156,8 +156,9 @@ class _ConfirmStorageCostDialogState extends State<ConfirmStorageCostDialog> {
     }
     final after = _balance == null ? '' : ' Balance after: ${DFormat.exact(_balance! - widget.totalFee)}.';
     final monthly = widget.monthlyAfter > 0
-        ? ' After that, ${DFormat.exact(widget.monthlyAfter)} is taken each month while it is stored; '
-            'deleting it stops the payments. If your balance runs short it is kept for 30 more days, then deleted.'
+        ? ' This pays the first month, straight to the Stores. Each later month costs '
+            '${DFormat.exact(widget.monthlyAfter)}: nothing is taken by itself, the app reminds you before the month ends '
+            'and you renew it. If you do not, the Stores keep it 30 more days, then delete it.'
         : '';
     return (false, 'Exactly $total is deducted from your wallet when you confirm.$after$monthly');
   }

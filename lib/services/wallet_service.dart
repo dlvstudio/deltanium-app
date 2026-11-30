@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:deltanium_app/config/constants.dart';
+import 'package:deltanium_app/models/storage_contract.dart';
 import 'package:deltanium_app/services/app_logger.dart';
 import 'package:deltanium_app/services/auth_service.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
@@ -127,6 +128,26 @@ class WalletService {
 
   /// The upload failed after [registerStorage] paid for it: close the escrow and refund the payer.
   /// Central refuses once a Store holds the whole file, so this never undoes a finished upload.
+  /// Pay one month of an item straight to each Store that is to hold it. [contracts] maps Store id → the monthly
+  /// contract that Store proposed, signed by the app. Central checks each contract, moves the D from this wallet to
+  /// the Store (no escrow) and countersigns it; the result's `stores[].centralSignature` is what the Store needs before
+  /// it signs. The same call renews an item with next month's contracts. 402 when the wallet is short.
+  static Future<WalletResult> payStores({
+    required String fileId,
+    required int sizeBytes,
+    required Map<String, StorageContract> contracts,
+  }) async {
+    final r = await _call('POST', '/api/storedfile/pay', json: {
+      'fileId': fileId,
+      'fileSize': sizeBytes,
+      'placements': [
+        for (final e in contracts.entries) {'storeNodeId': e.key, 'contract': e.value.signedEnvelope()}
+      ],
+    });
+    AppLogger.log('WalletService.payStores $fileId (${contracts.length} Store(s)): ${r.status} ${r.error ?? ''}');
+    return r;
+  }
+
   static Future<WalletResult> cancelStorage(String fileId) async {
     final r = await _call('POST', '/api/storedfile/cancel-escrow', json: {'fileId': fileId});
     AppLogger.log('WalletService.cancelStorage $fileId: ${r.status} ${r.error ?? ''}');

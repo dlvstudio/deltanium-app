@@ -96,10 +96,20 @@ class StorageContractService {
 
   /// Sign a storage contract on behalf of the App.
   /// [signingVersion]: 1 = sign message (legacy); 2 = sign contract hash.
+  /// The app's signature over the contract hash, without sending it to the Store yet: a monthly contract goes to
+  /// Central first (which checks the fee, pays the Store and countersigns), and to the Store last.
+  Future<StorageContract> signLocally(StorageContract contract) async {
+    if (contract.contractHash.isEmpty) contract.contractHash = StorageContract.computeContractHash(contract);
+    contract.appSignature = await _signer.signData(contract.contractHash);
+    return contract;
+  }
+
   Future<StorageContract?> approveAndSignContract({
     required StorageContract contract,
     required String appPrivateKey, // For signing (in production, use secure key management)
     int signingVersion = defaultSigningVersion,
+    /// Central's signature over the hash (fee right and paid): a Store signs a monthly contract only with it.
+    String? centralSignature,
   }) async {
     try {
       if (signingVersion == 2) {
@@ -107,8 +117,12 @@ class StorageContractService {
         final contractHash = contract.contractHash.isNotEmpty
             ? contract.contractHash
             : StorageContract.computeContractHash(contract);
-        final appSignature = await _signer.signData(contractHash);
-        final request = {'appSignature': appSignature, 'signingVersion': 2};
+        final appSignature = contract.appSignature.isNotEmpty ? contract.appSignature : await _signer.signData(contractHash);
+        final request = {
+          'appSignature': appSignature,
+          'signingVersion': 2,
+          if (centralSignature != null) 'centralSignature': centralSignature,
+        };
         return _sendSignRequest(contract, request, (data) {
           contract.contractHash = data['contractHash'] as String? ?? data['hash'] as String? ?? contractHash;
           contract.appSignature = data['appSignature'] as String? ?? appSignature;
@@ -201,6 +215,53 @@ class StorageContractService {
       return null;
     } catch (e) {
       AppLogger.log('Error fetching contract: $e');
+      return null;
+    }
+  }
+
+  /// The next paid month of [fileId] on this Store: the Store proposes a monthly contract starting where the last paid
+  /// month ends, with [centralCharge] as its fee. Returns the new contract's id (to fetch and sign), or null.
+  Future<String?> renew({required String fileId, required double centralCharge}) async {
+    try {
+      final body = jsonEncode({'fileId': fileId, 'centralCharge': centralCharge});
+      final signature = await _signer.signRequest('POST', '/api/storage/contracts/renew', Uint8List.fromList(utf8.encode(body)));
+      final response = await http.post(
+        Uri.parse('$storeBaseUrl/api/storage/contracts/renew'),
+        headers: {
+          'Content-Type': 'application/json',
+          'X-User-PubKey': _signer.getPublicKeyBase64(),
+          'X-Timestamp': signature['timestamp']!,
+          'X-Signature': signature['signature']!,
+        },
+        body: body,
+      );
+      if (response.statusCode == 200) return (jsonDecode(response.body) as Map<String, dynamic>)['contractId'] as String?;
+      AppLogger.log('Renew $fileId at $storeBaseUrl: ${response.statusCode} ${response.body}');
+      return null;
+    } catch (e) {
+      AppLogger.log('Error renewing $fileId: $e');
+      return null;
+    }
+  }
+
+  /// The user's items on this Store and how long each is paid for (from the monthly contracts it signed):
+  /// fileId, paidUntil, graceUntil, deleteAfter (unix seconds), monthlyFee, sizeBytes. Null when unreachable.
+  Future<List<Map<String, dynamic>>?> terms() async {
+    try {
+      final signature = await _signer.signRequest('GET', '/api/storage/contracts/terms');
+      final response = await http.get(
+        Uri.parse('$storeBaseUrl/api/storage/contracts/terms'),
+        headers: {
+          'X-User-PubKey': _signer.getPublicKeyBase64(),
+          'X-Timestamp': signature['timestamp']!,
+          'X-Signature': signature['signature']!,
+        },
+      ).timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200) return null;
+      final items = (jsonDecode(response.body) as Map<String, dynamic>)['items'];
+      return items is List ? [for (final i in items) Map<String, dynamic>.from(i as Map)] : const [];
+    } catch (e) {
+      AppLogger.log('Store terms from $storeBaseUrl failed: $e');
       return null;
     }
   }

@@ -40,10 +40,11 @@ class PlacementResult {
 /// The one way every stored item reaches the network: posts, comments, reactions, attached files, chat messages.
 ///
 /// An item is already encrypted (or made public) into metadata entries (one per reader) and blocks. For each Store
-/// that is to hold it: the Store proposes a storage contract and the app signs it. Then Central is paid once for all
-/// those Stores (with the block hashes it challenges them on), and only then does the item go to each Store: its
-/// metadata entries carry that Store's contract, so each Store puts its own StorageOperation on chain (signed by the
-/// app and the Store). Paying first means a short balance stops the item before anything reaches a Store or the chain.
+/// that is to hold it: the Store proposes a contract for the first month and the app signs it. Then the month is paid
+/// straight to those Stores (Central checks the signed contracts and moves the D; no escrow), and only then does the
+/// item go to each Store: its metadata entries carry that Store's contract, so each Store puts its own
+/// StorageOperation on chain (signed by the app and the Store). Paying first means a short balance stops the item
+/// before anything reaches a Store or the chain. Later months are paid the same way when the app renews.
 class StorePlacement {
   /// Up to [count] Stores for a new item. Stores in [mustUse] (endpoints) come first and are the only ones used
   /// when [onlyThese] is set: a comment or reaction can only go where its post is, since readers look for it there
@@ -94,36 +95,30 @@ class StorePlacement {
     final size = billableBytes(metadataEntries, blocks);
     final fileIds = <String>{for (final e in metadataEntries) '${e['fileId']}'}.toList();
 
-    // 1. A signed contract with every Store. A Store that will not agree is left out (the item needs one).
+    // 1. Every Store proposes a first-month contract; the app signs it (not sent to the Store yet). A Store that
+    //    will not propose is left out (the item needs one).
     final share = splitCharge(charge, nodes.length);
     final agreed = <Map<String, dynamic>>[];
-    final contractIds = <String, String>{};
+    final contracts = <String, StorageContract>{};
     for (var i = 0; i < nodes.length; i++) {
       final node = nodes[i];
       onProgress?.call('Agreeing storage with Store ${i + 1}/${nodes.length}...');
       try {
-        final id = await _openContract(node, publicKey, mnemonic, size, fileIds, share[i]);
-        contractIds['${node['id']}'] = id;
+        contracts['${node['id']}'] = await _openContract(node, publicKey, mnemonic, size, fileIds, share[i]);
         agreed.add(node);
       } catch (e) {
         AppLogger.log('StorePlacement: no contract with ${_endpoint(node)}: $e');
       }
     }
     if (agreed.isEmpty) throw Exception('No Store agreed to store this item. Try again.');
+    // Central prices the month for the Stores that agreed: if one dropped out, Central refuses the fees (quoted for
+    // all of them) and the user retries.
 
-    // 2. Pay Central once, for every Store that agreed.
+    // 2. Central checks the fees, pays every Store straight from the wallet and countersigns each contract.
     onProgress?.call('Paying for storage...');
-    final reg = await WalletService.registerStorage(
-      fileId: escrowFileId,
-      storeNodeIds: [for (final n in agreed) '${n['id']}'],
-      sizeBytes: size,
-      social: social,
-      months: months,
-      blocks: WalletService.blockHashes(blocks),
-      replicas: replicas,
-    );
-    if (reg.status == 402) throw StoragePaymentRefused('Not enough D to store this: ${reg.error}');
-    if (!reg.ok) throw Exception('Central did not take the storage payment (${reg.status}): ${reg.error}');
+    await payAndSign(fileId: escrowFileId, sizeBytes: size, contracts: contracts, nodes: agreed,
+        publicKey: publicKey, mnemonic: mnemonic);
+    final contractIds = {for (final e in contracts.entries) e.key: e.value.contractId};
 
     // 3. The item to every Store, each under its own contract.
     final placed = <Map<String, dynamic>>[];
@@ -140,10 +135,7 @@ class StorePlacement {
         AppLogger.log('StorePlacement: upload to ${_endpoint(node)} failed: $e');
       }
     }
-    if (placed.isEmpty) {
-      await WalletService.cancelStorage(escrowFileId); // nothing stored: get the payment back
-      throw Exception('Could not upload to any Store. Nothing was charged.');
-    }
+    if (placed.isEmpty) throw Exception('Could not upload to any Store.');
     return PlacementResult(nodes: placed, contractIds: contractIds, chainSubmitPending: chainPending);
   }
 
@@ -157,17 +149,17 @@ class StorePlacement {
   static String _endpoint(Map<String, dynamic> node) =>
       StoreNodeDirectory.normalizeEndpoint('${node['httpsEndpoint'] ?? node['endpoint'] ?? ''}');
 
-  static Future<String> _openContract(Map<String, dynamic> node, String publicKey, String mnemonic, int size,
+  /// One paid month with [node]: TimeFixed from now to the same day next month. The contract is the payment's terms:
+  /// the D for that month go straight to this Store, and the next month is a new contract (a renewal).
+  static Future<StorageContract> _openContract(Map<String, dynamic> node, String publicKey, String mnemonic, int size,
       List<String> fileIds, double charge) async {
     final endpoint = _endpoint(node);
     final signer = RequestSigner(publicKey: publicKey, mnemonic: mnemonic);
-    final now = DateTime.now();
-    // Open-ended: the contract says which Store holds which item and for how much a month, never until when. How
-    // long it is paid lives only on the ledger (escrow rows and the term:* row Central books), so the two cannot
-    // disagree.
+    final now = DateTime.now().toUtc();
     final body = jsonEncode({
-      'contractType': 'OpenEnded',
+      'contractType': 'TimeFixed',
       'startDateUnix': now.millisecondsSinceEpoch ~/ 1000,
+      'endDateUnix': monthAfter(now).millisecondsSinceEpoch ~/ 1000,
       'totalFileSize': size,
       'fileIds': fileIds,
       'centralCharge': charge,
@@ -189,9 +181,45 @@ class StorePlacement {
     final service = StorageContractService(storeBaseUrl: endpoint, signer: signer);
     final StorageContract? contract = await service.getContract(contractId: contractId, userPublicKey: publicKey);
     if (contract == null) throw Exception('Contract $contractId not found after creating it');
-    final signed = await service.approveAndSignContract(contract: contract, appPrivateKey: mnemonic);
-    if (signed == null || signed.status.toLowerCase() != 'active') throw Exception('Could not sign contract $contractId');
-    return contractId;
+    return service.signLocally(contract);
+  }
+
+  /// [contracts] (Store id → contract the app signed) to Central, which checks the fees, pays each Store and
+  /// countersigns; then to each Store with Central's signature, which signs last. Throws [StoragePaymentRefused]
+  /// on 402. Replaces each contract with the Store-signed one.
+  static Future<void> payAndSign({
+    required String fileId,
+    required int sizeBytes,
+    required Map<String, StorageContract> contracts,
+    required List<Map<String, dynamic>> nodes,
+    required String publicKey,
+    required String mnemonic,
+  }) async {
+    final pay = await WalletService.payStores(fileId: fileId, sizeBytes: sizeBytes, contracts: contracts);
+    if (pay.status == 402) throw StoragePaymentRefused('Not enough D to store this: ${pay.error}');
+    if (!pay.ok) throw Exception('Central did not take the storage payment (${pay.status}): ${pay.error}');
+    final centralSigs = <String, String>{
+      for (final s in (pay.map?['stores'] as List? ?? const []))
+        '${(s as Map)['contractId']}': '${s['centralSignature']}',
+    };
+    final signer = RequestSigner(publicKey: publicKey, mnemonic: mnemonic);
+    for (final node in nodes) {
+      final id = '${node['id']}';
+      final c = contracts[id]!;
+      final service = StorageContractService(storeBaseUrl: _endpoint(node), signer: signer);
+      final signed = await service.approveAndSignContract(
+          contract: c, appPrivateKey: mnemonic, centralSignature: centralSigs[c.contractId]);
+      if (signed == null || signed.status.toLowerCase() != 'active') {
+        throw Exception('Store ${_endpoint(node)} did not sign contract ${c.contractId}');
+      }
+      contracts[id] = signed;
+    }
+  }
+
+  /// Same day next month (UTC), capped to that month's last day: what one paid month covers.
+  static DateTime monthAfter(DateTime t) {
+    final lastDay = DateTime.utc(t.year, t.month + 2, 0).day;
+    return DateTime.utc(t.year, t.month + 1, t.day.clamp(1, lastDay), t.hour, t.minute, t.second);
   }
 
   /// Metadata entries (each carrying [contractId]) then blocks. A block belongs to the entry whose firstBlockId it

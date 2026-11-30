@@ -84,6 +84,7 @@ class WalletTransaction {
     if (account == 'treasury:network-fund') return tr('tx.acct.fund');
     if (account == 'treasury:protocol-ops') return tr('tx.acct.ops');
     if (account == 'treasury:redemption-hold') return tr('tx.acct.redeem');
+    if (account == 'pool:blocker-fees') return tr('tx.acct.blockers');
     if (account.startsWith('pool:') || account.startsWith('treasury:')) return tr('tx.acct.network');
     return shortKey(account);
   }

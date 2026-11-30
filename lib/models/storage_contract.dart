@@ -92,6 +92,27 @@ class StorageContract {
     return jsonEncode(map);
   }
 
+  /// The signed contract as Central's `POST /api/storedfile/pay` takes it: its content, the hash both parties
+  /// signed, and both signatures. Central checks it before moving D from the owner to the Store.
+  Map<String, dynamic> signedEnvelope() => {
+        'content': {
+          'appPublicKey': appPublicKey,
+          'contractId': contractId,
+          'contractType': contractType,
+          'createdAtUnix': createdAtUnix,
+          if (endDateUnix != null) 'endDateUnix': endDateUnix,
+          'fileIds': fileIds,
+          'startDateUnix': startDateUnix,
+          'status': status,
+          'storageNodePublicKey': storageNodePublicKey,
+          'totalFee': totalFeeCanonical ?? totalFee.toStringAsFixed(10),
+          'totalFileSize': totalFileSize,
+        },
+        'contractHash': contractHash,
+        'appSignature': appSignature,
+        'storageNodeSignature': storageNodeSignature,
+      };
+
   /// Compute contract hash: SHA-256(utf8(canonicalJson)) as lowercase hex.
   /// Uses [totalFeeCanonical] when set so V2 hash matches Store/Blocker (C#).
   static String computeContractHash(StorageContract contract) {
