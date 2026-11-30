@@ -339,8 +339,14 @@ class WalletService {
   static Future<WalletResult> setPlan(double pricePerMonthD) =>
       _call('POST', '/api/subscription/plan', json: {'pricePerMonthD': pricePerMonthD});
 
-  static Future<WalletResult> subscribe(String creatorPublicKey, {int months = 1}) =>
-      _call('POST', '/api/subscription/subscribe', json: {'creatorPublicKey': creatorPublicKey, 'months': months});
+  /// Pays [amount] D (the plan's price × [months], as shown to the user) to subscribe. The amount is part of the
+  /// signed request: Central only takes exactly that, and the Blockers check the payment against this signature.
+  static Future<WalletResult> subscribe(String creatorPublicKey, {int months = 1, required double amount}) =>
+      _call('POST', '/api/subscription/subscribe', json: {
+        'creatorPublicKey': creatorPublicKey,
+        'months': months,
+        'amount': double.parse(amount.toStringAsFixed(10)),
+      });
 
   static Future<bool> isSubscribed(String creatorPublicKey) async {
     final r = await _call('GET', '/api/subscription/status/${Uri.encodeComponent(creatorPublicKey)}');

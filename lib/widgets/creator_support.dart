@@ -166,7 +166,7 @@ class CreatorSupport {
       ),
     );
     if (ok != true || !context.mounted) return;
-    final r = await WalletService.subscribe(creatorPublicKey, months: months);
+    final r = await WalletService.subscribe(creatorPublicKey, months: months, amount: price * months);
     if (!context.mounted) return;
     final through = (r.map?['subscription'] as Map<String, dynamic>?)?['paidThroughEpoch'];
     _toast(context, r.ok ? 'Subscribed through $through' : 'Subscription failed: ${r.error}');
