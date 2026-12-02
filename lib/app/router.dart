@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:deltanium_app/screens/login/login_screen.dart';
 import 'package:deltanium_app/features/profile/screens/profile_screen.dart';
+import 'package:deltanium_app/services/social_migration.dart';
 import 'package:deltanium_app/services/user_service.dart';
 import 'package:deltanium_app/features/profile/screens/local_user_profile_screen.dart';
 import 'package:deltanium_app/features/settings/screens/settings_screen.dart';
@@ -87,10 +88,11 @@ Future<UserProfile?> _getCurrentUserProfile() async {
     final currentUser = await authService.getCurrentAuthInfo();
     
     if (currentUser != null) {
-      // Fetch latest profile from Central API to populate fullName/dateOfBirth/avatarUrl
+      // The profile is on chain (or, until the user has moved it, the public part Central kept).
       try {
         final pubKey = currentUser['publicKey'] ?? '';
-        // Signed by the owner, so Central includes the private fields (email, date of birth).
+        final mnemonic = currentUser['mnemonic'] ?? '';
+        if (mnemonic.isNotEmpty) SocialMigration.run(mnemonic: mnemonic, publicKey: pubKey);
         final profile = await UserService().getUserProfile(pubKey);
         if (profile != null) return profile;
       } catch (_) {}

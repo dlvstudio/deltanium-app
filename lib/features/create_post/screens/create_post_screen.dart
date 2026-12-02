@@ -11,6 +11,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:deltanium_app/services/crypto_service.dart';
+import 'package:deltanium_app/services/social_service.dart';
 import 'package:deltanium_app/models/user_profile.dart';
 import 'package:deltanium_app/features/file_manager/file_upload_service.dart';
 import 'package:deltanium_app/services/post_service.dart';
@@ -1162,47 +1163,24 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     );
   }
 
+  /// Followers of the author, as the chain has them (Follow txs), plus any still only in Central's old table.
   Future<List<String>> _fetchFollowers() async {
-    if (_userPublicKey == null || _userMnemonic == null) return [];
-    // apiBaseUrl đã bao gồm '/api', nên URL phải là '<base>/user/followers'
-    // nhưng phần ký phải dùng đường dẫn đầy đủ '/api/user/followers' để khớp backend
-    final pathForUrl = '/user/followers';
-    final pathForSign = '/api/user/followers';
-    final url = '$_apiBaseUrl$pathForUrl';
-    final timestamp = (DateTime.now().millisecondsSinceEpoch / 1000).floor().toString();
-    final method = 'GET';
-    final bodyHash = '';
-    final dataToSign = '$method$pathForSign$timestamp$bodyHash';
-    String signature;
-    try {
-      signature = await CryptoService.sign(dataToSign, _userMnemonic!);
-    } catch (e) {
-      AppLogger.log('Error signing for followers: $e');
-      return [];
+    if (_userPublicKey == null) return [];
+    final keys = <String>{};
+    final out = <String>[];
+    for (final f in await SocialService.followers(_userPublicKey!)) {
+      if (keys.add(f.publicKey.toLowerCase())) out.add(f.publicKey);
     }
     try {
-      final response = await http.get(
-        Uri.parse(url),
-        headers: {
-          'X-User-PubKey': _userPublicKey!,
-          'X-Timestamp': timestamp,
-          'X-Signature': signature,
-          'Content-Type': 'application/json',
-        },
-      );
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        if (data is Map && data.containsKey('users')) {
-          final users = data['users'] as List<dynamic>;
-          return users.map((u) => u['publicKey'] as String).toList();
-        }
+      final legacy = await WalletService.signedGet('/api/user/followers');
+      for (final u in (legacy.map?['users'] as List?) ?? const []) {
+        final pk = (u is Map ? u['publicKey'] : null)?.toString() ?? '';
+        if (pk.isNotEmpty && keys.add(pk.toLowerCase())) out.add(pk);
       }
-      AppLogger.log('Followers API error: ${response.statusCode} - ${response.body}');
-      return [];
     } catch (e) {
-      AppLogger.log('Error fetching followers: $e');
-      return [];
+      AppLogger.log('Old followers list not read: $e');
     }
+    return out;
   }
 }
 

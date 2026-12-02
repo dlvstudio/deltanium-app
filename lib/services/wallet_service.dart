@@ -202,6 +202,26 @@ class WalletService {
     return n;
   }
 
+  // ---------- network txs (profiles, follows) ----------
+
+  /// A GET to Central signed by the signed-in key (e.g. reading what Central kept before it moved on chain).
+  static Future<WalletResult> signedGet(String path) => _call('GET', path);
+
+  /// A POST to Central signed by the signed-in key.
+  static Future<WalletResult> signedPost(String path, Object json) => _call('POST', path, json: json);
+
+  /// The signed-in key, or null.
+  static Future<String?> myPublicKey() async => (await _auth())?['publicKey'];
+
+  /// POST /api/tx/submit signed by the signed-in key: Central charges the fee and forwards the signed request
+  /// to every Blocker (ProfileUpdate, Follow, Unfollow).
+  static Future<WalletResult> submitNetworkTx(Map<String, dynamic> tx) => _call('POST', '/api/tx/submit', json: tx);
+
+  static Future<double> txFee() async {
+    final m = (await _call('GET', '/api/wallet/tx-fee', signed: false)).map;
+    return (m?['txFee'] as num?)?.toDouble() ?? 1;
+  }
+
   // ---------- balances & economics ----------
 
   static Future<Map<String, dynamic>?> getEconomics() async =>
@@ -218,15 +238,6 @@ class WalletService {
 
   /// Storage, egress and subscriptions of the signed-in user.
   static Future<Map<String, dynamic>?> getUsage() async => (await _call('GET', '/api/wallet/usage')).map;
-
-  // ---------- email verification ----------
-
-  /// Email a 6-digit code to [email]; the server limits this to one a minute and five a day.
-  static Future<WalletResult> sendEmailCode(String email) =>
-      _call('POST', '/api/email/send-code', json: {'email': email.trim()});
-
-  static Future<WalletResult> verifyEmailCode(String code) =>
-      _call('POST', '/api/email/verify', json: {'code': code.trim()});
 
   // ---------- top-up (channel: transfer | card | iap) ----------
 

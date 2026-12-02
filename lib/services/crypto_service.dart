@@ -115,17 +115,30 @@ class CryptoService {
     final normalizedPubkey = normalizePublicKey(pubkey);
     AppLogger.log('CryptoService.saveUser: Normalizing key ${pubkey.length} -> ${normalizedPubkey.length} chars');
     
+    // One entry per key: saving the same key again updates it, keeping a name or e-mail it already had.
+    Map<String, dynamic>? previous;
+    final others = <String>[];
+    for (final s in saved) {
+      Map<String, dynamic>? u;
+      try { u = jsonDecode(s) as Map<String, dynamic>; } catch (_) {}
+      if (u != null && normalizePublicKey('${u["pubkey"] ?? ""}').toLowerCase() == normalizedPubkey.toLowerCase()) {
+        previous ??= u;
+      } else {
+        others.add(s);
+      }
+    }
+    final keptName = (name != null && name.isNotEmpty) ? name : (previous?["name"] as String?);
+    final keptEmail = email.isNotEmpty ? email : (previous?["email"] as String? ?? '');
     final user = jsonEncode({
-      "email": email,
+      "email": keptEmail,
       "mnemonic": mnemonic,
       "pubkey": normalizedPubkey,
-      if (name != null && name.isNotEmpty) "name": name,
+      if (keptName != null && keptName.isNotEmpty) "name": keptName,
     });
-    if (!saved.contains(user)) {
-      saved.add(user);
-      await prefs.setStringList("saved_users", saved);
-      AppLogger.log('CryptoService.saveUser: Saved user with compressed key: ${normalizedPubkey}');
-    }
+    final index = previous == null ? others.length : saved.indexWhere((s) => !others.contains(s));
+    others.insert(index.clamp(0, others.length), user);
+    await prefs.setStringList("saved_users", others);
+    AppLogger.log('CryptoService.saveUser: Saved user with compressed key: $normalizedPubkey');
   }
 
   // Lấy danh sách user đã lưu (trả về list các map {email, mnemonic, pubkey})

@@ -7,9 +7,9 @@ import 'package:deltanium_app/services/app_logger.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
 import 'package:deltanium_app/services/pre_ffi.dart';
 import 'package:deltanium_app/services/pre_keys.dart';
+import 'package:deltanium_app/services/social_service.dart';
 import 'package:deltanium_app/services/wallet_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:bip39/bip39.dart' as bip39;
 import 'package:crypto/crypto.dart';
 
 /// Service to sync followers and generate/upload PRE rekeys
@@ -189,51 +189,31 @@ class RekeySyncService {
     );
   }
   
-  /// Fetch new followers from Central API since last sync
+  /// New followers since [sinceTimestamp] (unix seconds): from the chain (Follow txs), plus those Central's old
+  /// follows table still has for users who have not moved their follows on chain yet.
   static Future<List<Map<String, dynamic>>> _fetchNewFollowers(
     String userPublicKey,
     String mnemonic,
     int sinceTimestamp,
   ) async {
+    final seen = <String>{};
+    final out = <Map<String, dynamic>>[];
+    for (final f in await SocialService.followers(userPublicKey, sinceTimestamp: sinceTimestamp)) {
+      if (seen.add(f.publicKey.toLowerCase())) out.add({'followerPubKey': f.publicKey});
+    }
     try {
-      // Build URL with query param
-      final url = sinceTimestamp > 0
-          ? '${AppConstants.apiBaseUrl}/user/new-followers?sinceTimestamp=$sinceTimestamp'
-          : '${AppConstants.apiBaseUrl}/user/new-followers';
-      
-      // Create signed request
-      final timestamp = (DateTime.now().millisecondsSinceEpoch / 1000).floor().toString();
-      final method = 'GET';
-      final path = '/api/user/new-followers${sinceTimestamp > 0 ? '?sinceTimestamp=$sinceTimestamp' : ''}';
-      final bodyHash = '';
-      
-      final dataToSign = '$method$path$timestamp$bodyHash';
-      final signature = await CryptoService.sign(dataToSign, mnemonic);
-      
-      // Make request
-      final response = await http.get(
-        Uri.parse(url),
-        headers: {
-          'X-User-PubKey': CryptoService.normalizePublicKey(userPublicKey),
-          'X-Timestamp': timestamp,
-          'X-Signature': signature,
-        },
-      );
-      
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body) as Map<String, dynamic>;
-        final followers = data['followers'] as List<dynamic>? ?? [];
-        return followers.map((f) => Map<String, dynamic>.from(f)).toList();
-      } else {
-        AppLogger.log('❌ FETCH_FOLLOWERS: API returned ${response.statusCode}: ${response.body}');
-        return [];
+      final legacy = await WalletService.signedGet(
+          '/api/user/new-followers${sinceTimestamp > 0 ? '?sinceTimestamp=$sinceTimestamp' : ''}');
+      for (final f in (legacy.map?['followers'] as List?) ?? const []) {
+        final pk = (f is Map ? f['followerPubKey'] : null)?.toString() ?? '';
+        if (pk.isNotEmpty && seen.add(pk.toLowerCase())) out.add({'followerPubKey': pk});
       }
     } catch (e) {
-      AppLogger.log('❌ FETCH_FOLLOWERS: Error fetching new followers: $e');
-      return [];
+      AppLogger.log('FETCH_FOLLOWERS: old follows table not read: $e');
     }
+    return out;
   }
-  
+
   /// Upload rekeys batch to Central API
   static Future<bool> _uploadRekeysBatch({
     required String userPublicKey,
@@ -289,47 +269,26 @@ class RekeySyncService {
     }
   }
   
-  /// Check if followers need rekeys for a specific tag
-  /// Returns list of follower public keys that need rekeys
+  /// Followers (on chain, plus Central's old table) who have no rekey yet for [tag].
   static Future<List<String>> getFollowersWithoutRekey({
     required String userPublicKey,
     required String mnemonic,
     required String tag,
   }) async {
     try {
-      final url = '${AppConstants.apiBaseUrl}/user/followers-without-rekey?tag=$tag';
-      
-      final timestamp = (DateTime.now().millisecondsSinceEpoch / 1000).floor().toString();
-      final method = 'GET';
-      final path = '/api/user/followers-without-rekey?tag=$tag';
-      final bodyHash = '';
-      
-      final dataToSign = '$method$path$timestamp$bodyHash';
-      final signature = await CryptoService.sign(dataToSign, mnemonic);
-      
-      final response = await http.get(
-        Uri.parse(url),
-        headers: {
-          'X-User-PubKey': CryptoService.normalizePublicKey(userPublicKey),
-          'X-Timestamp': timestamp,
-          'X-Signature': signature,
-        },
-      );
-      
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body) as Map<String, dynamic>;
-        final followers = data['followers'] as List<dynamic>? ?? [];
-        return followers.map((f) => f.toString()).toList();
-      } else {
-        AppLogger.log('❌ FOLLOWERS_WITHOUT_REKEY: API returned ${response.statusCode}: ${response.body}');
+      final followers = (await SocialService.followers(userPublicKey)).map((f) => f.publicKey).toList();
+      final r = await WalletService.signedPost('/api/policy/missing-rekeys', {'tag': tag, 'followers': followers});
+      if (!r.ok) {
+        AppLogger.log('FOLLOWERS_WITHOUT_REKEY: ${r.status} ${r.data}');
         return [];
       }
+      return ((r.map?['followers'] as List?) ?? const []).map((f) => f.toString()).toList();
     } catch (e) {
-      AppLogger.log('❌ FOLLOWERS_WITHOUT_REKEY: Error: $e');
+      AppLogger.log('FOLLOWERS_WITHOUT_REKEY: Error: $e');
       return [];
     }
   }
-  
+
   /// Generate and upload rekeys for all existing followers for a new tag
   /// Used when creating a post with a new policy tag
   static Future<void> generateRekeysForTag({

@@ -1,22 +1,19 @@
-import 'dart:convert';
 
 import 'package:bip39/bip39.dart' as bip39;
 import 'package:deltanium_app/app/router.dart';
 import 'package:deltanium_app/config/brand.dart';
-import 'package:deltanium_app/config/constants.dart';
 import 'package:deltanium_app/l10n/app_lang.dart';
 import 'package:deltanium_app/models/user_profile.dart';
 import 'package:deltanium_app/services/app_logger.dart';
 import 'package:deltanium_app/services/auth_service.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
 import 'package:deltanium_app/services/rekey_sync_service.dart';
+import 'package:deltanium_app/services/social_migration.dart';
 import 'package:deltanium_app/services/user_service.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:http/http.dart' as http;
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({Key? key}) : super(key: key);
@@ -179,17 +176,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                     try {
                                       final keyPair = CryptoService.generateKeyPairFromMnemonic(phrase);
                                       final pubkey = CryptoService.getPublicKeyHex(keyPair);
-                                      final profile = await UserService().getUserProfile(pubkey, ownerMnemonic: phrase);
-                                      // Holding the phrase is the proof; we only need the profile to exist.
-                                      if (profile == null) {
-                                        setDialogState(() {
-                                          restoring = false;
-                                          localError = tr('restore.notFound');
-                                        });
-                                        return;
-                                      }
-                                      final email = profile.email ?? '';
-                                      await CryptoService.saveUser(email, phrase, pubkey, name: profile.fullName);
+                                      // Holding the phrase is the user: no server has to know the key.
+                                      final profile = await UserService().getUserProfile(pubkey);
+                                      const email = '';
+                                      await CryptoService.saveUser(email, phrase, pubkey, name: profile?.fullName);
                                       if (dialogContext.mounted) Navigator.pop(dialogContext);
                                       await _loginWithLocalUser({
                                         'email': email,
@@ -239,9 +229,6 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     final fullNameController = TextEditingController();
-    final bioController = TextEditingController();
-    final avatarUrlController = TextEditingController();
-    DateTime? selectedDateOfBirth;
 
     return showDialog(
       context: context,
@@ -291,65 +278,12 @@ class _LoginScreenState extends State<LoginScreen> {
                           const SizedBox(height: 22),
                           if (_mnemonic == null) ...[
                             TextFormField(
-                              controller: _emailController,
-                              keyboardType: TextInputType.emailAddress,
-                              style: _body,
-                              decoration: _fieldDecoration(label: tr('register.email')),
-                              validator: (value) {
-                                if (value == null || value.isEmpty) return tr('register.email.empty');
-                                if (!value.contains('@')) return tr('register.email.invalid');
-                                return null;
-                              },
-                            ),
-                            const SizedBox(height: 12),
-                            TextFormField(
                               controller: fullNameController,
                               style: _body,
                               decoration: _fieldDecoration(label: tr('register.name')),
-                              validator: (value) {
-                                if (value == null || value.isEmpty) return tr('register.name.empty');
-                                return null;
-                              },
                             ),
-                            const SizedBox(height: 12),
-                            InkWell(
-                              borderRadius: BorderRadius.circular(Brand.radius),
-                              onTap: () async {
-                                final picked = await showDatePicker(
-                                  context: context,
-                                  initialDate: DateTime.now().subtract(const Duration(days: 365 * 18)),
-                                  firstDate: DateTime(1900),
-                                  lastDate: DateTime.now(),
-                                );
-                                if (picked != null) {
-                                  setDialogState(() => selectedDateOfBirth = picked);
-                                }
-                              },
-                              child: InputDecorator(
-                                decoration: _fieldDecoration(label: tr('register.dob')),
-                                child: Text(
-                                  selectedDateOfBirth != null
-                                      ? '${selectedDateOfBirth!.day.toString().padLeft(2, '0')}/'
-                                          '${selectedDateOfBirth!.month.toString().padLeft(2, '0')}/'
-                                          '${selectedDateOfBirth!.year}'
-                                      : tr('register.dob.select'),
-                                  style: selectedDateOfBirth != null ? _body : _muted,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            TextFormField(
-                              controller: bioController,
-                              maxLines: 2,
-                              style: _body,
-                              decoration: _fieldDecoration(label: tr('register.bio')),
-                            ),
-                            const SizedBox(height: 12),
-                            TextFormField(
-                              controller: avatarUrlController,
-                              style: _body,
-                              decoration: _fieldDecoration(label: tr('register.avatar')),
-                            ),
+                            const SizedBox(height: 8),
+                            Text(tr('register.nameNote'), style: _muted.copyWith(fontSize: 12.5)),
                             if (_registerErrorMessage != null) ...[
                               const SizedBox(height: 14),
                               Container(
@@ -372,78 +306,20 @@ class _LoginScreenState extends State<LoginScreen> {
                                 onPressed: _isRegistering
                                     ? null
                                     : () async {
-                                        if (selectedDateOfBirth == null) {
-                                          setDialogState(() {
-                                            _registerErrorMessage = tr('register.dob.missing');
-                                          });
-                                          return;
-                                        }
-                                        if (!_registerFormKey.currentState!.validate()) return;
+                                        // Creating a user is creating a key, here on this device. Nothing is sent
+                                        // anywhere: there is no registration. The profile goes on chain later, if wanted.
                                         setDialogState(() {
                                           _isRegistering = true;
                                           _registerErrorMessage = null;
                                         });
                                         try {
                                           final mnemonic = bip39.generateMnemonic();
-                                          final keyPair =
-                                              CryptoService.generateKeyPairFromMnemonic(mnemonic);
-                                          final publicKeyHex = CryptoService.getPublicKeyHex(keyPair);
-                                          final timestamp =
-                                              DateTime.now().millisecondsSinceEpoch ~/ 1000;
-                                          final dobStr =
-                                              '${selectedDateOfBirth!.year.toString().padLeft(4, '0')}-'
-                                              '${selectedDateOfBirth!.month.toString().padLeft(2, '0')}-'
-                                              '${selectedDateOfBirth!.day.toString().padLeft(2, '0')}';
-                                          final email = _emailController.text.trim();
-                                          final fullName = fullNameController.text.trim();
-                                          final signableData = '$email:$fullName:$dobStr:$timestamp';
-                                          final signature = await CryptoService.sign(
-                                            signableData,
-                                            kIsWeb ? mnemonic : keyPair,
-                                          );
-                                          final registerRequest = {
-                                            'publicKey': publicKeyHex,
-                                            'email': email,
-                                            'fullName': fullName,
-                                            'dateOfBirth': selectedDateOfBirth!.toIso8601String(),
-                                            'bio': bioController.text.trim(),
-                                            'avatarUrl': avatarUrlController.text.trim(),
-                                            'signature': signature,
-                                            'timestamp': timestamp,
-                                          };
-                                          final url = '${AppConstants.apiBaseUrl}/user/register';
-                                          final bodyJson = json.encode(registerRequest);
-                                          AppLogger.log('[REGISTER] POST $url');
-                                          final response = await http
-                                              .post(
-                                                Uri.parse(url),
-                                                headers: {'Content-Type': 'application/json'},
-                                                body: bodyJson,
-                                              )
-                                              .timeout(const Duration(seconds: 20));
-                                          AppLogger.log('[REGISTER] Status: ${response.statusCode}');
-                                          if (response.statusCode == 200) {
-                                            setDialogState(() {
-                                              _mnemonic = mnemonic;
-                                              _publicKey = publicKeyHex;
-                                              _isRegistering = false;
-                                            });
-                                          } else {
-                                            final raw = response.body;
-                                            String message;
-                                            try {
-                                              final errorData = json.decode(raw);
-                                              message = errorData['message']?.toString() ?? raw;
-                                            } catch (_) {
-                                              message = raw.isEmpty
-                                                  ? tr('register.failed')
-                                                  : raw;
-                                            }
-                                            setDialogState(() {
-                                              _registerErrorMessage = message;
-                                              _isRegistering = false;
-                                            });
-                                          }
+                                          final keyPair = CryptoService.generateKeyPairFromMnemonic(mnemonic);
+                                          setDialogState(() {
+                                            _mnemonic = mnemonic;
+                                            _publicKey = CryptoService.getPublicKeyHex(keyPair);
+                                            _isRegistering = false;
+                                          });
                                         } catch (e) {
                                           setDialogState(() {
                                             _registerErrorMessage = tr('login.err.generic', {'e': '$e'});
@@ -511,9 +387,10 @@ class _LoginScreenState extends State<LoginScreen> {
                               child: OutlinedButton(
                                 onPressed: () async {
                                   await CryptoService.saveUser(
-                                    _emailController.text.trim(),
+                                    '',
                                     _mnemonic!,
                                     _publicKey!,
+                                    name: fullNameController.text.trim(),
                                   );
                                   await _loadLocalUsers();
                                   if (!context.mounted) return;
@@ -533,9 +410,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                 // leaving the user on the login screen with no session).
                                 onPressed: () async {
                                   final user = {
-                                    'email': _emailController.text.trim(),
+                                    'email': '',
                                     'mnemonic': _mnemonic!,
                                     'pubkey': _publicKey!,
+                                    'name': fullNameController.text.trim(),
                                   };
                                   Navigator.of(context).pop();
                                   ScaffoldMessenger.of(this.context).showSnackBar(
@@ -563,8 +441,6 @@ class _LoginScreenState extends State<LoginScreen> {
       },
     ).whenComplete(() {
       fullNameController.dispose();
-      bioController.dispose();
-      avatarUrlController.dispose();
     });
   }
 
@@ -581,28 +457,14 @@ class _LoginScreenState extends State<LoginScreen> {
       AppLogger.log('Logging in with local user: $email');
       await _authService.saveAuthInfo(email, mnemonic, pubkey);
       _syncRekeysAfterLogin(mnemonic, pubkey);
-      final userService = UserService();
-      final profileResult = await userService.getUserProfile(pubkey);
-
-      if (profileResult != null) {
-        if (mounted) context.go(AppRoutes.localUserHome, extra: profileResult);
-      } else {
-        final authResult = await userService.authenticateLocalUser(email, mnemonic, pubkey);
-        if (authResult != null) {
-          final userProfile = UserProfile(
-            email: email,
-            publicKey: pubkey,
-            fullName: authResult['fullName'],
-            avatarUrl: authResult['avatarUrl'],
-            bio: authResult['bio'],
-          );
-          if (mounted) context.go(AppRoutes.localUserHome, extra: userProfile);
-        } else {
-          setState(() {
-            _errorMessage = tr('login.err.auth');
-          });
-        }
-      }
+      final profile = await UserService().getUserProfile(pubkey) ?? UserProfile(publicKey: pubkey);
+      final localName = (user['name'] as String?)?.trim();
+      final shown = (profile.fullName == null || profile.fullName!.isEmpty) && localName != null && localName.isNotEmpty
+          ? profile.copyWith(fullName: localName)
+          : profile;
+      // Users who had a profile or follows at Central move them on chain (free, once), in the background.
+      SocialMigration.run(mnemonic: mnemonic, publicKey: pubkey);
+      if (mounted) context.go(AppRoutes.localUserHome, extra: shown);
     } catch (e) {
       AppLogger.log('Local user login error: $e');
       setState(() => _errorMessage = tr('login.err.generic', {'e': '$e'}));
@@ -814,10 +676,11 @@ class _LoginScreenState extends State<LoginScreen> {
     final email = '${user['email'] ?? ''}';
     final name = '${user['name'] ?? ''}';
     final pubkey = '${user['pubkey'] ?? ''}';
-    final label = email.isNotEmpty
-        ? email
-        : name.isNotEmpty
-            ? name
+    // There is no e-mail any more: the name given on this device, else an old e-mail, else the key.
+    final label = name.isNotEmpty
+        ? name
+        : email.isNotEmpty
+            ? email
             : (pubkey.length > 16 ? '${pubkey.substring(0, 10)}…${pubkey.substring(pubkey.length - 6)}' : pubkey);
     return Material(
       color: Brand.inkSoft,

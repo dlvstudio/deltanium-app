@@ -261,78 +261,6 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
   }
 
   /// Two steps: send a code to the address, then type it in. One verified address unlocks one account.
-  Future<void> _verifyEmail() async {
-    final emailCtrl = TextEditingController(text: _profile.email ?? '');
-    final codeCtrl = TextEditingController();
-    var codeSent = false;
-    var busy = false;
-    String? error;
-    final verified = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) {
-          Future<void> run(Future<WalletResult> Function() call, void Function() onOk) async {
-            setLocal(() { busy = true; error = null; });
-            final r = await call();
-            setLocal(() {
-              busy = false;
-              if (r.ok) { onOk(); } else { error = r.error ?? 'Something went wrong'; }
-            });
-          }
-          return AlertDialog(
-            title: const Text('Verify your email'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: emailCtrl,
-                  enabled: !codeSent && !busy,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(labelText: 'Email'),
-                ),
-                if (codeSent)
-                  TextField(
-                    controller: codeCtrl,
-                    enabled: !busy,
-                    keyboardType: TextInputType.number,
-                    maxLength: 6,
-                    decoration: const InputDecoration(labelText: '6-digit code from the email'),
-                  ),
-                if (error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(error!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
-                  ),
-              ],
-            ),
-            actions: [
-              TextButton(onPressed: busy ? null : () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-              if (codeSent)
-                TextButton(
-                  onPressed: busy ? null : () => run(() => WalletService.sendEmailCode(emailCtrl.text), () {}),
-                  child: const Text('Resend'),
-                ),
-              FilledButton(
-                onPressed: busy
-                    ? null
-                    : codeSent
-                        ? () => run(() => WalletService.verifyEmailCode(codeCtrl.text), () => Navigator.pop(ctx, true))
-                        : () => run(() => WalletService.sendEmailCode(emailCtrl.text), () => codeSent = true),
-                child: Text(codeSent ? 'Verify' : 'Send code'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-    emailCtrl.dispose();
-    codeCtrl.dispose();
-    if (verified == true) {
-      _toast('Email verified');
-      await _loadWallet();
-    }
-  }
 
   Widget _usageSummary() {
     final egress = _usage?['egress'] as Map<String, dynamic>?;
@@ -345,18 +273,6 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_usage?['emailVerified'] != true)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 32)),
-                onPressed: _verifyEmail,
-                child: Text(
-                  'Verify email',
-                  style: GoogleFonts.manrope(color: Brand.sand, fontSize: 12, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ),
           Text(
             'Paid storage: ${_mb(storage?['paidBytes'])} · ${storage?['pricePerGbMonth'] ?? 200} D/GB/month per copy, billed monthly',
             style: style,
@@ -413,7 +329,6 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
 
   Future<void> _showEditProfileDialog() async {
     final formKey = GlobalKey<FormState>();
-    final emailController = TextEditingController(text: _profile.email ?? '');
     final fullNameController =
         TextEditingController(text: _profile.fullName ?? '');
     final bioController = TextEditingController(text: _profile.bio ?? '');
@@ -474,26 +389,12 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                             ],
                           ),
                           Text(
-                            'Update how others see you. Changes are signed with your key.',
+                            'Your profile goes on the chain, signed with your key: everyone can see it, and earlier '
+                            'versions stay in the chain\'s history. Saving costs the network fee (1 D). '
+                            'The birthday is optional and public too.',
                             style: mutedStyle,
                           ),
                           const SizedBox(height: 22),
-                          TextFormField(
-                            controller: emailController,
-                            keyboardType: TextInputType.emailAddress,
-                            style: bodyStyle,
-                            decoration: _fieldDecoration(label: 'Email'),
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return 'Enter your email';
-                              }
-                              if (!value.contains('@')) {
-                                return 'Enter a valid email';
-                              }
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 12),
                           TextFormField(
                             controller: fullNameController,
                             style: bodyStyle,
@@ -585,13 +486,6 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                               onPressed: isSaving
                                   ? null
                                   : () async {
-                                      if (selectedDateOfBirth == null) {
-                                        setDialogState(() {
-                                          errorMessage =
-                                              'Please select your date of birth.';
-                                        });
-                                        return;
-                                      }
                                       if (!formKey.currentState!.validate()) {
                                         return;
                                       }
@@ -602,44 +496,15 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                                       });
 
                                       try {
-                                        final auth =
-                                            await _authService.getCurrentAuthInfo();
-                                        final mnemonic = auth?['mnemonic'];
-                                        if (mnemonic == null ||
-                                            mnemonic.isEmpty) {
-                                          setDialogState(() {
-                                            errorMessage =
-                                                'Missing signing key. Please log in again.';
-                                            isSaving = false;
-                                          });
-                                          return;
-                                        }
-
-                                        final email =
-                                            emailController.text.trim();
-                                        final fullName =
-                                            fullNameController.text.trim();
                                         final updated =
                                             await _userService.updateProfile(
                                           publicKey: _profile.publicKey,
-                                          mnemonic: mnemonic,
-                                          email: email,
-                                          fullName: fullName,
-                                          dateOfBirth: selectedDateOfBirth!,
+                                          fullName: fullNameController.text.trim(),
+                                          dateOfBirth: selectedDateOfBirth,
                                           bio: bioController.text.trim(),
                                           avatarUrl:
                                               avatarUrlController.text.trim(),
                                         );
-
-                                        // Keep local auth email in sync if changed
-                                        if (email != (auth?['email'] ?? '')) {
-                                          await _authService.saveAuthInfo(
-                                            email,
-                                            mnemonic,
-                                            auth?['publicKey'] ??
-                                                _profile.publicKey,
-                                          );
-                                        }
 
                                         if (!mounted) return;
                                         setState(() => _profile = updated);
@@ -697,7 +562,6 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
         );
       },
     ).whenComplete(() {
-      emailController.dispose();
       fullNameController.dispose();
       bioController.dispose();
       avatarUrlController.dispose();
