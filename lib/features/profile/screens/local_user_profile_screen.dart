@@ -47,7 +47,7 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
     _loadPq();
   }
 
-  /// Whether this key's ML-KEM-1024 public key is in its on-chain profile (null while checking or unknown).
+  /// Whether this key's ML-KEM-1024 and ML-DSA-87 public keys are in its on-chain profile (null while checking or unknown).
   bool? _pqPublished;
   bool _pqBusy = false;
 

@@ -18,6 +18,9 @@ class ChainProfile {
 
   /// ML-KEM-1024 encapsulation key (base64), for wrapping content keys against quantum attacks. Null if never set.
   final String? kem;
+
+  /// ML-DSA-87 public key (base64): once set, the key's requests need its ML-DSA signature too. Null if never set.
+  final String? dsa;
   final bool hasProfile;
   final int followers;
   final int following;
@@ -29,6 +32,7 @@ class ChainProfile {
     this.avatar,
     this.birthDate,
     this.kem,
+    this.dsa,
     this.hasProfile = false,
     this.followers = 0,
     this.following = 0,
@@ -41,6 +45,7 @@ class ChainProfile {
         avatar: j['avatar'] as String?,
         birthDate: j['birthDate'] as String?,
         kem: j['kem'] as String?,
+        dsa: j['dsa'] as String?,
         hasProfile: j['hasProfile'] == true,
         followers: (j['followers'] as num?)?.toInt() ?? 0,
         following: (j['following'] as num?)?.toInt() ?? 0,
@@ -155,10 +160,12 @@ class SocialService {
 
   /// Sets the signed-in key's public profile on chain (costs the tx fee; free once when moving an old profile).
   /// Empty fields are left out. [birthDate] is yyyy-MM-dd and becomes public. The key's ML-KEM-1024 public key
-  /// (derived from its phrase) always goes along as `kem`, so others can wrap content keys for it against quantum attacks.
+  /// (derived from its phrase) always goes along as `kem`, so others can wrap content keys for it against quantum attacks,
+  /// and its ML-DSA-87 public key as `dsa` (the request carries the ML-DSA signature that proves it holds that key).
   static Future<WalletResult> setProfile({String? name, String? bio, String? avatar, String? birthDate}) async {
     String? t(String? s) => (s == null || s.trim().isEmpty) ? null : s.trim();
     final kem = await PqKeyDirectory.myKem();
+    final dsa = await PqKeyDirectory.myDsa();
     return _submit('ProfileUpdate', data: {
       'profile': {
         if (t(name) != null) 'name': t(name),
@@ -166,6 +173,7 @@ class SocialService {
         if (t(avatar) != null) 'avatar': t(avatar),
         if (t(birthDate) != null) 'birthDate': t(birthDate),
         if (kem != null) 'kem': kem,
+        if (dsa != null) 'dsa': dsa,
       }
     });
   }

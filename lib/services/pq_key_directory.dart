@@ -5,6 +5,7 @@ import 'package:deltanium_app/services/app_logger.dart';
 import 'package:deltanium_app/services/auth_service.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
 import 'package:deltanium_app/services/ecies_service.dart';
+import 'package:deltanium_app/services/pq_dsa.dart';
 import 'package:deltanium_app/services/pq_kem.dart';
 import 'package:deltanium_app/services/social_service.dart';
 import 'package:deltanium_app/services/wallet_service.dart';
@@ -75,19 +76,28 @@ class PqKeyDirectory {
     return mnemonic == null ? null : PqKem.publicKeyBase64(mnemonic);
   }
 
-  /// Whether the signed-in key's profile on chain already carries its ML-KEM key.
+  /// The signed-in key's ML-DSA-87 public key, base64 (what goes into its profile as `dsa`).
+  static Future<String?> myDsa() async {
+    final auth = await AuthService().getCurrentAuthInfo();
+    final mnemonic = auth?['mnemonic'];
+    return mnemonic == null ? null : PqDsa.publicKeyBase64(mnemonic);
+  }
+
+  /// Whether the signed-in key's profile on chain already carries its ML-KEM-1024 and ML-DSA-87 keys.
   static Future<bool?> isPublished() async {
     final auth = await AuthService().getCurrentAuthInfo();
     final me = auth?['publicKey'];
     final mine = await myKem();
-    if (me == null || mine == null) return null;
+    final myDsaKey = await myDsa();
+    if (me == null || mine == null || myDsaKey == null) return null;
     final p = await SocialService.profile(_norm(me));
     if (p == null) return null;
-    return p.kem == mine;  // a published ML-KEM-768 key does not count: republish
+    // A published ML-KEM-768 key, or a profile from before ML-DSA, does not count: republish.
+    return p.kem == mine && p.dsa == myDsaKey;
   }
 
-  /// Publishes the signed-in key's ML-KEM key: a ProfileUpdate that repeats the current profile (a profile update
-  /// replaces every field) plus `kem`. Costs the network tx fee.
+  /// Publishes the signed-in key's ML-KEM and ML-DSA keys: a ProfileUpdate that repeats the current profile (a profile
+  /// update replaces every field) plus `kem` and `dsa`. Costs the network tx fee.
   static Future<WalletResult> publish() async {
     final auth = await AuthService().getCurrentAuthInfo();
     final me = auth?['publicKey'];
@@ -102,5 +112,6 @@ class PqKeyDirectory {
   static void clear() {
     _cache.clear();
     PqKem.clear();
+    PqDsa.clear();
   }
 }

@@ -2,10 +2,12 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:deltanium_app/config/constants.dart';
+import 'package:deltanium_app/config/network.dart';
 import 'package:deltanium_app/models/storage_contract.dart';
 import 'package:deltanium_app/services/app_logger.dart';
 import 'package:deltanium_app/services/auth_service.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
+import 'package:deltanium_app/services/pq_dsa.dart';
 import 'package:deltanium_app/services/store_node_directory.dart';
 import 'package:http/http.dart' as http;
 
@@ -40,11 +42,22 @@ class WalletService {
     }
     final dataToSign = '$method$path$timestamp$bodyHash';
     final signature = await CryptoService.sign(dataToSign, mnemonic);
+    // Requests that change something are signed with ML-DSA-87 too (see PqDsa): once the key's `dsa` is on chain,
+    // Central and the Blockers refuse them without it.
+    String? pqSignature;
+    if (method != 'GET') {
+      try {
+        pqSignature = PqDsa.sign(Network.scope(dataToSign), mnemonic);
+      } catch (e) {
+        AppLogger.log('WalletService: ML-DSA signing failed: $e');
+      }
+    }
     return {
       'Content-Type': 'application/json',
       'X-User-PubKey': CryptoService.normalizePublicKey(pubKey),
       'X-Timestamp': timestamp,
       'X-Signature': signature,
+      if (pqSignature != null) 'X-PQ-Signature': pqSignature,
     };
   }
 
