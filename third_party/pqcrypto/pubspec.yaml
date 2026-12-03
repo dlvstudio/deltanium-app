@@ -1,0 +1,21 @@
+name: pqcrypto
+description: Pure Dart post-quantum cryptography. Zero dependencies. ML-KEM, ML-DSA, and SLH-DSA with checked-in NIST vector evidence.
+version: 0.4.5
+homepage: https://turkananation.github.io/pqcrypto/
+repository: https://github.com/turkananation/pqcrypto
+documentation: https://turkananation.github.io/pqcrypto/
+issue_tracker: https://github.com/turkananation/pqcrypto/issues
+topics:
+  - cryptography
+  - post-quantum
+  - security
+  - dart
+  - flutter
+
+environment:
+  sdk: ^3.10.0
+
+# No third-party runtime dependencies: pqcrypto is pure Dart and fully
+# self-contained. FIPS 202 (SHA-3/SHAKE) is vendored in
+# lib/src/common/keccak.dart; the public API depends only on dart:typed_data.
+

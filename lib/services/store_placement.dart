@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:deltanium_app/config/constants.dart';
+import 'package:deltanium_app/l10n/app_lang.dart';
 import 'package:deltanium_app/models/storage_contract.dart';
 import 'package:deltanium_app/services/app_logger.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
@@ -102,7 +103,7 @@ class StorePlacement {
     final contracts = <String, StorageContract>{};
     for (var i = 0; i < nodes.length; i++) {
       final node = nodes[i];
-      onProgress?.call('Agreeing storage with Store ${i + 1}/${nodes.length}...');
+      onProgress?.call(tr('place.agreeing', {'i': '${i + 1}', 'n': '${nodes.length}'}));
       try {
         contracts['${node['id']}'] = await _openContract(node, publicKey, mnemonic, size, fileIds, share[i]);
         agreed.add(node);
@@ -115,7 +116,7 @@ class StorePlacement {
     // all of them) and the user retries.
 
     // 2. Central checks the fees, pays every Store straight from the wallet and countersigns each contract.
-    onProgress?.call('Paying for storage...');
+    onProgress?.call(tr('place.paying'));
     await payAndSign(fileId: escrowFileId, sizeBytes: size, contracts: contracts, nodes: agreed,
         publicKey: publicKey, mnemonic: mnemonic);
     final contractIds = {for (final e in contracts.entries) e.key: e.value.contractId};
@@ -125,7 +126,7 @@ class StorePlacement {
     var chainPending = false;
     for (var i = 0; i < agreed.length; i++) {
       final node = agreed[i];
-      onProgress?.call('Uploading to Store ${i + 1}/${agreed.length}...');
+      onProgress?.call(tr('place.uploading', {'i': '${i + 1}', 'n': '${agreed.length}'}));
       try {
         final pending = await _upload(node, contractIds['${node['id']}']!, metadataEntries, blocks, publicKey, mnemonic);
         chainPending |= pending;

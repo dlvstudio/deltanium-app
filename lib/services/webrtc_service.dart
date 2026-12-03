@@ -7,7 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:crypto/crypto.dart';
 import 'package:deltanium_app/config/constants.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
-import 'package:deltanium_app/services/ecies_service.dart';
+import 'package:deltanium_app/services/pq_key_directory.dart';
 import 'package:deltanium_app/services/file_crypto_service.dart';
 import 'package:deltanium_app/services/app_logger.dart';
 
@@ -132,11 +132,8 @@ class WebRTCService {
         K,
       );
 
-      // 3. Encrypt K with recipient's public key (ECIES)
-      final encryptedKey = await EciesService.encryptWithPublicKey(
-        data: K,
-        publicKeyHex: _remotePubKey,
-      );
+      // 3. Wrap K for the recipient: DQH2 (secp256k1 + ML-KEM-1024) if they published an ML-KEM key, else ECIES.
+      final encryptedKey = await PqKeyDirectory.wrapKey(K, _remotePubKey);
 
       // 4. Build P2P message envelope
       final envelope = jsonEncode({

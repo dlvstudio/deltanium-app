@@ -5,12 +5,126 @@ import 'package:crypto/crypto.dart';
 import 'package:cryptography/cryptography.dart' as crypto_lib;
 import 'package:bip39/bip39.dart' as bip39;
 import 'package:deltanium_app/services/app_logger.dart';
+import 'package:deltanium_app/services/pq_kem.dart';
 
 
 /// ECIES (Elliptic Curve Integrated Encryption Scheme) Service
 /// Provides secure encryption/decryption of symmetric keys using public/private key pairs
 class EciesService {
   static const String MAGIC_HEADER = 'BIE1'; // Bitcoin ECIES v1
+
+  /// Hybrid wrap: secp256k1 ECDH + ML-KEM, AES-256-GCM. Safe as long as either one is unbroken, so keys wrapped today
+  /// cannot be unwrapped later by a quantum computer (which breaks secp256k1 alone).
+  ///
+  /// `MAGIC ‖ ephemeralPub(33) ‖ kemCiphertext ‖ AES-256-GCM(data) ‖ tag(16)`, where
+  /// `key ‖ nonce = HKDF-SHA256(ikm = ecdhSecret ‖ kemSecret,
+  ///                            salt = SHA-256(MAGIC ‖ ephemeralPub ‖ kemCiphertext ‖ recipientPub ‖ SHA-256(recipientKem)),
+  ///                            info = "Deltanium MAGIC secp256k1+ML-KEM-n AES-256-GCM", 44)`
+  /// and the GCM associated data is `MAGIC ‖ ephemeralPub ‖ kemCiphertext`.
+  ///
+  /// - `DQH2`: ML-KEM-1024 (kemCiphertext 1568 bytes). What new wraps use.
+  /// - `DQH1`: ML-KEM-768 (1088 bytes). Made on testnet before 2026-12-03; still opens.
+  static const String HYBRID_MAGIC = 'DQH2';
+  static const String HYBRID_MAGIC_768 = 'DQH1';
+  static const int GCM_TAG_SIZE = 16;
+
+  static PqKemLevel? _hybridLevel(String? magic) => switch (magic) {
+        HYBRID_MAGIC => PqKem.mlKem1024,
+        HYBRID_MAGIC_768 => PqKem.mlKem768,
+        _ => null,
+      };
+
+  static String _hybridMagic(PqKemLevel level) => identical(level, PqKem.mlKem768) ? HYBRID_MAGIC_768 : HYBRID_MAGIC;
+
+  /// The 4-byte format tag of a wrapped key ('BIE1' classical, 'DQH2' / 'DQH1' hybrid), or null.
+  static String? formatOf(Uint8List wrapped) => wrapped.length < 4 ? null : String.fromCharCodes(wrapped.sublist(0, 4));
+
+  /// Wraps [data] for [publicKeyHex] (compressed secp256k1) and its ML-KEM key [kemPublicKey] (ML-KEM-1024 unless
+  /// [level] says otherwise; tests use ML-KEM-768 to make DQH1).
+  static Future<Uint8List> encryptHybrid({
+    required Uint8List data,
+    required String publicKeyHex,
+    required Uint8List kemPublicKey,
+    PqKemLevel? level,
+  }) async {
+    final lv = level ?? PqKem.current;
+    final magic = _hybridMagic(lv);
+    Uint8List? ecdh;
+    Uint8List? kemSecret;
+    Uint8List? okm;
+    try {
+      final recipientPub = _parsePublicKey(publicKeyHex);
+      final eph = _generateKeyPair();
+      ecdh = _computeSharedSecret(eph.privateKey, recipientPub);
+      final ephPub = _compressPublicKey(eph.publicKey);
+      final (kemCt, ss) = lv.encapsulate(kemPublicKey);
+      kemSecret = ss;
+      okm = _hybridKeys(magic, lv, ecdh, kemSecret, ephPub, kemCt, _compressPublicKey(recipientPub), kemPublicKey);
+      final header = Uint8List.fromList([...magic.codeUnits, ...ephPub, ...kemCt]);
+      final box = await crypto_lib.AesGcm.with256bits().encrypt(
+        data,
+        secretKey: crypto_lib.SecretKey(okm.sublist(0, 32)),
+        nonce: okm.sublist(32, 44),
+        aad: header,
+      );
+      return Uint8List.fromList([...header, ...box.cipherText, ...box.mac.bytes]);
+    } catch (e) {
+      AppLogger.log('EciesService: hybrid wrap failed: $e');
+      throw Exception('Hybrid encryption failed: $e');
+    } finally {
+      _clearSensitiveData(ecdh);
+      _clearSensitiveData(kemSecret);
+      _clearSensitiveData(okm);
+    }
+  }
+
+  static Future<Uint8List> _decryptHybrid(Uint8List wrapped, String mnemonic) async {
+    final magic = formatOf(wrapped)!;
+    final lv = _hybridLevel(magic)!;
+    final headerLen = 4 + PUBKEY_SIZE + lv.ciphertextBytes;
+    if (wrapped.length < headerLen + GCM_TAG_SIZE) throw Exception('Invalid hybrid data format');
+    Uint8List? ecdh;
+    Uint8List? kemSecret;
+    Uint8List? okm;
+    try {
+      final ephPub = wrapped.sublist(4, 4 + PUBKEY_SIZE);
+      final kemCt = wrapped.sublist(4 + PUBKEY_SIZE, headerLen);
+      final body = wrapped.sublist(headerLen, wrapped.length - GCM_TAG_SIZE);
+      final tag = wrapped.sublist(wrapped.length - GCM_TAG_SIZE);
+      final priv = _getPrivateKeyFromMnemonic(mnemonic);
+      final myPub = _compressPublicKey(ECPublicKey(priv.parameters!.G * priv.d, priv.parameters!));
+      ecdh = _computeSharedSecret(priv, _parseCompressedPublicKey(ephPub));
+      final (ek, dk) = lv.keyPairFromMnemonic(mnemonic);
+      kemSecret = lv.decapsulate(dk, kemCt);
+      okm = _hybridKeys(magic, lv, ecdh, kemSecret, ephPub, kemCt, myPub, ek);
+      final clear = await crypto_lib.AesGcm.with256bits().decrypt(
+        crypto_lib.SecretBox(body, nonce: okm.sublist(32, 44), mac: crypto_lib.Mac(tag)),
+        secretKey: crypto_lib.SecretKey(okm.sublist(0, 32)),
+        aad: wrapped.sublist(0, headerLen),
+      );
+      return Uint8List.fromList(clear);
+    } catch (e) {
+      throw Exception('Hybrid decryption failed: $e');
+    } finally {
+      _clearSensitiveData(ecdh);
+      _clearSensitiveData(kemSecret);
+      _clearSensitiveData(okm);
+    }
+  }
+
+  /// `key(32) ‖ nonce(12)` bound to both shared secrets and to everything public in the exchange.
+  static Uint8List _hybridKeys(String magic, PqKemLevel lv, Uint8List ecdh, Uint8List kemSecret, Uint8List ephPub,
+      Uint8List kemCt, Uint8List recipientPub, Uint8List recipientKem) {
+    final salt = Uint8List.fromList(sha256.convert([
+      ...magic.codeUnits,
+      ...ephPub,
+      ...kemCt,
+      ...recipientPub,
+      ...sha256.convert(recipientKem).bytes,
+    ]).bytes);
+    final info = Uint8List.fromList('Deltanium $magic secp256k1+${lv.name} AES-256-GCM'.codeUnits);
+    return hkdfSha256(ikm: Uint8List.fromList([...ecdh, ...kemSecret]), salt: salt, info: info, length: 44);
+  }
   static const int PUBKEY_SIZE = 33; // Compressed public key
   static const int MAC_SIZE = 32; // HMAC-SHA256
   static const int IV_SIZE = 16; // AES-CBC IV size
@@ -88,6 +202,7 @@ class EciesService {
     Uint8List? encryptionKey;
     Uint8List? macKey;
     
+    if (_hybridLevel(formatOf(encryptedData)) != null) return _decryptHybrid(encryptedData, mnemonic);
     try {
       // 1. Validate minimum size and magic header
       if (encryptedData.length < 4 + PUBKEY_SIZE + IV_SIZE + MAC_SIZE) {

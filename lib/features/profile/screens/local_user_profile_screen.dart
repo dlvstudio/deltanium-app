@@ -8,6 +8,7 @@ import 'package:deltanium_app/l10n/app_lang.dart';
 import 'package:deltanium_app/models/user_profile.dart';
 import 'package:deltanium_app/services/auth_service.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
+import 'package:deltanium_app/services/pq_key_directory.dart';
 import 'package:deltanium_app/services/user_service.dart';
 import 'package:deltanium_app/services/wallet_service.dart';
 import 'package:deltanium_app/utils/d_format.dart';
@@ -43,6 +44,43 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
     super.initState();
     _profile = widget.userProfile;
     _loadWallet();
+    _loadPq();
+  }
+
+  /// Whether this key's ML-KEM-1024 public key is in its on-chain profile (null while checking or unknown).
+  bool? _pqPublished;
+  bool _pqBusy = false;
+
+  Future<void> _loadPq() async {
+    final v = await PqKeyDirectory.isPublished();
+    if (mounted) setState(() => _pqPublished = v);
+  }
+
+  Future<void> _showPqDialog() async {
+    final on = _pqPublished == true;
+    final fee = on ? 0 : await WalletService.txFee();
+    if (!mounted) return;
+    final publish = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('pq.title')),
+        content: Text(on ? tr('pq.onBody') : tr('pq.offBody', {'fee': DFormat.d(fee)})),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr(on ? 'common.close' : 'common.cancel'))),
+          if (!on) FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('pq.publish'))),
+        ],
+      ),
+    );
+    if (publish != true || _pqBusy) return;
+    setState(() => _pqBusy = true);
+    final r = await PqKeyDirectory.publish();
+    if (!mounted) return;
+    setState(() {
+      _pqBusy = false;
+      if (r.ok) _pqPublished = true;
+    });
+    _toast(r.ok ? tr('pq.done') : tr('pq.failed', {'e': '${r.map?['error'] ?? r.error ?? r.status}'}));
+    if (r.ok) _loadWallet();
   }
 
   Future<void> _loadWallet() async {
@@ -1054,6 +1092,19 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                     title: tr('profile.redeem.title'),
                     value: tr('profile.redeem.sub'),
                     onTap: _showRedeemDialog,
+                  ),
+                ]),
+                const SizedBox(height: 24),
+                _sectionTitle(tr('profile.security')),
+                const SizedBox(height: 12),
+                _settingsGroup([
+                  _settingsTile(
+                    icon: _pqPublished == true ? Icons.verified_user_outlined : Icons.shield_outlined,
+                    title: tr('pq.title'),
+                    value: _pqPublished == null || _pqBusy
+                        ? tr('pq.checking')
+                        : tr(_pqPublished! ? 'pq.on' : 'pq.off'),
+                    onTap: _showPqDialog,
                   ),
                 ]),
                 const SizedBox(height: 28),

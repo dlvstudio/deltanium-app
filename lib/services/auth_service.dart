@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:deltanium_app/services/pq_key_directory.dart';
 import 'package:http/http.dart' as http;
 import 'package:deltanium_app/config/constants.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
@@ -128,6 +129,7 @@ class AuthService {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(CURRENT_USER_KEY);
+      PqKeyDirectory.clear();
       AppLogger.log('Logged out user');
       return true;
     } catch (e) {
@@ -141,6 +143,7 @@ class AuthService {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(CURRENT_USER_KEY);
+      PqKeyDirectory.clear();
       await CryptoService.clearSavedUsers();
       AppLogger.log('Completely logged out - all user data cleared');
       return true;

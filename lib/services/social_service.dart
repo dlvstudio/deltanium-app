@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:http/http.dart' as http;
 import 'package:deltanium_app/config/constants.dart';
 import 'package:deltanium_app/services/app_logger.dart';
+import 'package:deltanium_app/services/pq_key_directory.dart';
 import 'package:deltanium_app/services/store_node_directory.dart';
 import 'package:deltanium_app/services/wallet_service.dart';
 
@@ -14,6 +15,9 @@ class ChainProfile {
   final String? bio;
   final String? avatar;
   final String? birthDate;
+
+  /// ML-KEM-1024 encapsulation key (base64), for wrapping content keys against quantum attacks. Null if never set.
+  final String? kem;
   final bool hasProfile;
   final int followers;
   final int following;
@@ -24,6 +28,7 @@ class ChainProfile {
     this.bio,
     this.avatar,
     this.birthDate,
+    this.kem,
     this.hasProfile = false,
     this.followers = 0,
     this.following = 0,
@@ -35,6 +40,7 @@ class ChainProfile {
         bio: j['bio'] as String?,
         avatar: j['avatar'] as String?,
         birthDate: j['birthDate'] as String?,
+        kem: j['kem'] as String?,
         hasProfile: j['hasProfile'] == true,
         followers: (j['followers'] as num?)?.toInt() ?? 0,
         following: (j['following'] as num?)?.toInt() ?? 0,
@@ -148,15 +154,18 @@ class SocialService {
   }
 
   /// Sets the signed-in key's public profile on chain (costs the tx fee; free once when moving an old profile).
-  /// Empty fields are left out. [birthDate] is yyyy-MM-dd and becomes public.
-  static Future<WalletResult> setProfile({String? name, String? bio, String? avatar, String? birthDate}) {
+  /// Empty fields are left out. [birthDate] is yyyy-MM-dd and becomes public. The key's ML-KEM-1024 public key
+  /// (derived from its phrase) always goes along as `kem`, so others can wrap content keys for it against quantum attacks.
+  static Future<WalletResult> setProfile({String? name, String? bio, String? avatar, String? birthDate}) async {
     String? t(String? s) => (s == null || s.trim().isEmpty) ? null : s.trim();
+    final kem = await PqKeyDirectory.myKem();
     return _submit('ProfileUpdate', data: {
       'profile': {
         if (t(name) != null) 'name': t(name),
         if (t(bio) != null) 'bio': t(bio),
         if (t(avatar) != null) 'avatar': t(avatar),
         if (t(birthDate) != null) 'birthDate': t(birthDate),
+        if (kem != null) 'kem': kem,
       }
     });
   }

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:crypto/crypto.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
 import 'package:deltanium_app/services/ecies_service.dart';
+import 'package:deltanium_app/services/pq_key_directory.dart';
 import 'package:deltanium_app/services/pre_ffi.dart';
 import 'package:deltanium_app/services/pre_keys.dart';
 import 'package:deltanium_app/config/constants.dart';
@@ -1460,11 +1461,9 @@ class FileCryptoService {
       final compressedPublicKeyHex = CryptoService.convertToCompressedPublicKey(publicKeyHex);
       AppLogger.log('FileCryptoService: Converted public key format: \\${publicKeyHex.length} -> \\${compressedPublicKeyHex.length} chars');
       // Use secure ECIES implementation with compressed key
-      final encryptedData = await EciesService.encryptWithPublicKey(
-        data: symmetricKey,
-        publicKeyHex: compressedPublicKeyHex,
-      );
-      AppLogger.log('FileCryptoService: ECIES encryption successful: \\${encryptedData.length} bytes');
+      // DQH2 (secp256k1 + ML-KEM-1024) when the recipient has published an ML-KEM key, else BIE1.
+      final encryptedData = await PqKeyDirectory.wrapKey(symmetricKey, compressedPublicKeyHex);
+      AppLogger.log('FileCryptoService: key wrapped (${EciesService.formatOf(encryptedData)}): \${encryptedData.length} bytes');
       return encryptedData;
     } catch (e) {
       AppLogger.log('FileCryptoService: ECIES failed: $e');
