@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:deltanium_app/models/registration_response.dart';
 import 'package:deltanium_app/config/constants.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';

@@ -10,6 +10,7 @@ import 'package:deltanium_app/widgets/navigation_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:deltanium_app/l10n/app_lang.dart';
 
 class SearchScreen extends StatefulWidget {
   /// Opens with this search already run (a post author's public key, from the feed).
@@ -42,6 +43,7 @@ class _SearchScreenState extends State<SearchScreen> with TickerProviderStateMix
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
     _loadRecentUsers();
+    _loadFollowingUsers();
     final q = widget.initialQuery?.trim() ?? '';
     if (q.isNotEmpty) {
       _searchController.text = q;
@@ -98,7 +100,7 @@ class _SearchScreenState extends State<SearchScreen> with TickerProviderStateMix
       });
     } catch (e) {
       setState(() {
-        _errorMessage = 'Search failed: ${e.toString()}';
+        _errorMessage = tr('search.failed', {'e': e.toString()});
         _isSearching = false;
       });
     }
@@ -118,7 +120,7 @@ class _SearchScreenState extends State<SearchScreen> with TickerProviderStateMix
       });
     } catch (e) {
       setState(() {
-        _errorMessage = 'Failed to load recent users: ${e.toString()}';
+        _errorMessage = tr('search.recentFailed', {'e': e.toString()});
         _isLoadingRecent = false;
       });
     }
@@ -138,7 +140,7 @@ class _SearchScreenState extends State<SearchScreen> with TickerProviderStateMix
       });
     } catch (e) {
       setState(() {
-        _errorMessage = 'Failed to load following users: ${e.toString()}';
+        _errorMessage = tr('search.followingFailed', {'e': e.toString()});
         _isLoadingFollowing = false;
       });
     }
@@ -180,22 +182,22 @@ class _SearchScreenState extends State<SearchScreen> with TickerProviderStateMix
         
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(user.isFollowing ? 'Unfollowed ${user.displayName ?? 'user'}' : 'Following ${user.displayName ?? 'user'}'),
+            content: Text(tr(user.isFollowing ? 'search.unfollowed' : 'search.followed', {'name': user.displayName ?? tr('search.user')})),
             duration: const Duration(seconds: 2),
           ),
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to update follow status'),
-            duration: Duration(seconds: 2),
+          SnackBar(
+            content: Text(tr('search.followFailed')),
+            duration: const Duration(seconds: 2),
           ),
         );
       }
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Error: ${e.toString()}'),
+          content: Text(tr('common.error', {'e': e.toString()})),
           duration: const Duration(seconds: 3),
         ),
       );
@@ -262,7 +264,7 @@ class _SearchScreenState extends State<SearchScreen> with TickerProviderStateMix
                           controller: _searchController,
                           style: GoogleFonts.manrope(color: Brand.text),
                           decoration: InputDecoration(
-                            hintText: 'Search users…',
+                            hintText: tr('search.hint'),
                             hintStyle: GoogleFonts.manrope(color: Brand.muted),
                             prefixIcon: const Icon(Icons.search_rounded, color: Brand.sand, size: 20),
                             suffixIcon: _searchController.text.isNotEmpty
@@ -321,9 +323,9 @@ class _SearchScreenState extends State<SearchScreen> with TickerProviderStateMix
                       dividerColor: Colors.transparent,
                       labelStyle: GoogleFonts.manrope(fontWeight: FontWeight.w700),
                       unselectedLabelStyle: GoogleFonts.manrope(fontWeight: FontWeight.w500),
-                      tabs: const [
-                        Tab(text: 'Recent Users'),
-                        Tab(text: 'Discover'),
+                      tabs: [
+                        Tab(text: tr('search.tab.recent')),
+                        Tab(text: tr('search.tab.following')),
                       ],
                     ),
                   ),
@@ -339,7 +341,7 @@ class _SearchScreenState extends State<SearchScreen> with TickerProviderStateMix
                                 controller: _tabController,
                                 children: [
                                   _buildRecentUsers(isDarkMode),
-                                  _buildDiscoverSection(isDarkMode),
+                                  _buildFollowingUsers(isDarkMode),
                                 ],
                               ),
                       ),
@@ -396,7 +398,7 @@ class _SearchScreenState extends State<SearchScreen> with TickerProviderStateMix
             ),
             const SizedBox(height: 16),
             Text(
-              'No users found',
+              tr('search.none'),
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
@@ -407,7 +409,7 @@ class _SearchScreenState extends State<SearchScreen> with TickerProviderStateMix
             ),
             const SizedBox(height: 8),
             Text(
-              'Try searching with a different term',
+              tr('search.noneSub'),
               style: TextStyle(
                 color: isDarkMode 
                     ? DeltaniumTheme.darkTextSecondaryColor 
@@ -449,7 +451,7 @@ class _SearchScreenState extends State<SearchScreen> with TickerProviderStateMix
             ),
             const SizedBox(height: 16),
             Text(
-              'No recent users',
+              tr('search.noRecent'),
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
@@ -461,7 +463,7 @@ class _SearchScreenState extends State<SearchScreen> with TickerProviderStateMix
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: _loadRecentUsers,
-              child: const Text('Refresh'),
+              child: Text(tr('common.refresh')),
             ),
           ],
         ),
@@ -478,7 +480,7 @@ class _SearchScreenState extends State<SearchScreen> with TickerProviderStateMix
             return Padding(
               padding: const EdgeInsets.only(bottom: 16),
               child: Text(
-                'New users who recently joined Deltanium',
+                tr('search.recentSub'),
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w500,
@@ -516,7 +518,7 @@ class _SearchScreenState extends State<SearchScreen> with TickerProviderStateMix
             ),
             const SizedBox(height: 16),
             Text(
-              'Not following anyone yet',
+              tr('search.noFollowing'),
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
@@ -527,7 +529,7 @@ class _SearchScreenState extends State<SearchScreen> with TickerProviderStateMix
             ),
             const SizedBox(height: 8),
             Text(
-              'Discover and follow interesting users',
+              tr('search.noFollowingSub'),
               style: TextStyle(
                 color: isDarkMode 
                     ? DeltaniumTheme.darkTextSecondaryColor 
@@ -549,7 +551,7 @@ class _SearchScreenState extends State<SearchScreen> with TickerProviderStateMix
             return Padding(
               padding: const EdgeInsets.only(bottom: 16),
               child: Text(
-                'Users you are following',
+                tr('search.followingTitle'),
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w500,
@@ -566,43 +568,6 @@ class _SearchScreenState extends State<SearchScreen> with TickerProviderStateMix
     );
   }
   
-  Widget _buildDiscoverSection(bool isDarkMode) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.explore_outlined,
-            size: 64,
-            color: isDarkMode 
-                ? DeltaniumTheme.primaryTan 
-                : DeltaniumTheme.primaryBrown,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Discover Features',
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: isDarkMode 
-                  ? DeltaniumTheme.darkTextPrimaryColor 
-                  : DeltaniumTheme.lightTextPrimaryColor,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Coming soon! Find trending topics, suggested users, and more.',
-            style: TextStyle(
-              color: isDarkMode 
-                  ? DeltaniumTheme.darkTextSecondaryColor 
-                  : DeltaniumTheme.lightTextSecondaryColor,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
   
   Future<void> _startChatWithUser(DiscoveredUser user) async {
     try {
@@ -625,7 +590,7 @@ class _SearchScreenState extends State<SearchScreen> with TickerProviderStateMix
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to start chat: $e')),
+          SnackBar(content: Text(tr('search.chatFailed', {'e': '$e'}))),
         );
       }
     }
@@ -698,14 +663,9 @@ class _SearchScreenState extends State<SearchScreen> with TickerProviderStateMix
                   spacing: 8,
                   runSpacing: 6,
                   children: [
-                    _buildStatChip('${user.followersCount}', 'followers'),
-                    _buildStatChip('${user.followingCount}', 'following'),
+                    _buildStatChip('${user.followersCount}', tr('search.followers')),
+                    _buildStatChip('${user.followingCount}', tr('search.following')),
                   ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '${user.formattedJoinDate} · ${user.lastActiveFormatted}',
-                  style: GoogleFonts.manrope(fontSize: 12, color: Brand.muted),
                 ),
               ],
             ),
@@ -716,19 +676,19 @@ class _SearchScreenState extends State<SearchScreen> with TickerProviderStateMix
               IconButton(
                 icon: const Icon(Icons.mail_outline_rounded, color: Brand.sand, size: 20),
                 onPressed: () => _startChatWithUser(user),
-                tooltip: 'Send message',
+                tooltip: tr('search.message'),
               ),
               IconButton(
                 icon: const Icon(Icons.volunteer_activism_outlined, color: Brand.sand, size: 20),
                 onPressed: () => CreatorSupport.showTipDialog(context,
                     toPublicKey: user.publicKey, name: user.displayName ?? user.shortPublicKey),
-                tooltip: 'Tip',
+                tooltip: tr('search.tip'),
               ),
               IconButton(
                 icon: const Icon(Icons.workspace_premium_outlined, color: Brand.sand, size: 20),
                 onPressed: () => CreatorSupport.showSubscribeDialog(context,
                     creatorPublicKey: user.publicKey, name: user.displayName ?? user.shortPublicKey),
-                tooltip: 'Subscribe',
+                tooltip: tr('search.subscribe'),
               ),
               OutlinedButton(
                 onPressed: () => _toggleFollowUser(user),
@@ -743,7 +703,7 @@ class _SearchScreenState extends State<SearchScreen> with TickerProviderStateMix
                   minimumSize: const Size(0, 34),
                 ),
                 child: Text(
-                  user.isFollowing ? 'Unfollow' : 'Follow',
+                  user.isFollowing ? tr('search.unfollow') : tr('search.follow'),
                   style: GoogleFonts.manrope(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,

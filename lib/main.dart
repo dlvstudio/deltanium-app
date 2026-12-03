@@ -96,7 +96,7 @@ class DeltaniumApp extends StatelessWidget {
                           width: double.infinity,
                           child: Center(
                             child: Text(
-                              'TESTNET · ${Network.name} · test coins only',
+                              tr('testnet.banner', {'n': Network.name}),
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 11,

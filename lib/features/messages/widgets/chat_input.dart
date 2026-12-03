@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:deltanium_app/config/theme.dart';
+import 'package:deltanium_app/l10n/app_lang.dart';
 
 class ChatInput extends StatefulWidget {
   final Function(String) onSend;
@@ -72,7 +73,7 @@ class _ChatInputState extends State<ChatInput> {
                 minLines: 1,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: InputDecoration(
-                  hintText: 'Message...',
+                  hintText: tr('chat.hint'),
                   hintStyle: TextStyle(color: hintColor),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   border: InputBorder.none,

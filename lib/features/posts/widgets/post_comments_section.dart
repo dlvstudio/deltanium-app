@@ -15,7 +15,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:io';
 import 'dart:async';
-import 'package:http/http.dart' as http;
 import 'package:deltanium_app/services/egress_receipt_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:deltanium_app/utils/server_time.dart';
@@ -363,7 +362,7 @@ class _PostCommentsSectionState extends State<PostCommentsSection> {
           durationDays: storageInfo['durationDays'] as int? ?? 365,
           costPerDay: (storageInfo['estimatedCostPerDay'] as num?)?.toDouble() ?? 0.0,
           estimatedSizeBytes: storageInfo['estimatedSize'] as int? ?? 500,
-          feeBasis: storageInfo['feeBasis'] as String? ?? 'Comment storage fee',
+          feeBasis: storageInfo['feeBasis'] as String? ?? tr('comments.fee'),
           itemLabel: 'comment',
           monthlyAfter: (storageInfo['monthlyFee'] as num?)?.toDouble() ?? 0,
           onConfirm: () => completer.complete(true),
@@ -406,7 +405,7 @@ class _PostCommentsSectionState extends State<PostCommentsSection> {
         firstBlockId: firstBlockId,
         confirmedCharge: totalFee,
         reconfirmCharge: (charge) => mounted
-            ? confirmStorageCharge(context, fileName: 'Comment', sizeBytes: 0, charge: charge, itemLabel: 'comment')
+            ? confirmStorageCharge(context, fileName: tr('comments.item'), sizeBytes: 0, charge: charge, itemLabel: 'comment')
             : Future.value(false),
         confirmMediaCharge: (name, size, charge, monthly) => mounted
             ? confirmStorageCharge(context,
@@ -481,12 +480,12 @@ class _PostCommentsSectionState extends State<PostCommentsSection> {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                title: Text('Comment visibility'),
-                subtitle: Text('Who can see this comment?'),
+                title: Text(tr('comments.visibility')),
+                subtitle: Text(tr('comments.visibilitySub')),
               ),
               RadioListTile<String>(
-                title: Text('Only post author'),
-                subtitle: Text('Only the post owner can see this comment'),
+                title: Text(tr('comments.authorOnly')),
+                subtitle: Text(tr('comments.authorOnlySub')),
                 value: 'author',
                 groupValue: _selectedShareType,
                 onChanged: (value) {
@@ -497,8 +496,8 @@ class _PostCommentsSectionState extends State<PostCommentsSection> {
                 },
               ),
               RadioListTile<String>(
-                title: Text('Public'),
-                subtitle: Text('Everyone can see this comment'),
+                title: Text(tr('post.badge.public')),
+                subtitle: Text(tr('comments.publicSub')),
                 value: 'public',
                 groupValue: _selectedShareType,
                 onChanged: (value) {
@@ -568,14 +567,14 @@ class _PostCommentsSectionState extends State<PostCommentsSection> {
             AppLogger.log('PostCommentsSection: Error processing image: $e');
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Error processing image: $e')),
+                SnackBar(content: Text(tr('post.imageError', {'e': '$e'}))),
               );
             }
           }
         } else {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Maximum 4 images allowed')),
+              SnackBar(content: Text(tr('comments.maxImages'))),
             );
           }
         }
@@ -584,7 +583,7 @@ class _PostCommentsSectionState extends State<PostCommentsSection> {
       AppLogger.log('PostCommentsSection: Error picking image: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error picking image: $e')),
+          SnackBar(content: Text(tr('post.pickImageError', {'e': '$e'}))),
         );
       }
     }
@@ -614,8 +613,8 @@ class _PostCommentsSectionState extends State<PostCommentsSection> {
                 SizedBox(width: 8),
                 Text(
                   _isLoading 
-                      ? 'Loading comments...'
-                      : '${_comments.length} comment${_comments.length != 1 ? 's' : ''}',
+                      ? tr('comments.loading')
+                      : tr(_comments.length == 1 ? 'comments.one' : 'comments.many', {'n': '${_comments.length}'}),
                   style: TextStyle(
                     color: widget.isDarkMode
                         ? DeltaniumTheme.darkTextSecondaryColor
@@ -686,7 +685,7 @@ class _PostCommentsSectionState extends State<PostCommentsSection> {
                             child: Row(
                               children: [
                                 Text(
-                                  'Comments',
+                                  tr('comments.title'),
                                   style: TextStyle(
                                     fontSize: 20,
                                     fontWeight: FontWeight.bold,
@@ -808,7 +807,7 @@ class _PostCommentsSectionState extends State<PostCommentsSection> {
                       child: TextField(
                         controller: _commentController,
                         decoration: InputDecoration(
-                          hintText: 'Write a comment...',
+                          hintText: tr('comments.hint'),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(20),
                             borderSide: BorderSide(
@@ -839,7 +838,7 @@ class _PostCommentsSectionState extends State<PostCommentsSection> {
                                           AppLogger.log('PostCommentsSection: Rebuilding modal after image pick, _selectedMedia.length=${_selectedMedia.length}');
                                           setModalState(() {});
                                         },
-                      tooltip: 'Add image',
+                      tooltip: tr('comments.addImage'),
                     ),
                     IconButton(
                       icon: Icon(
@@ -938,7 +937,7 @@ class _PostCommentsSectionState extends State<PostCommentsSection> {
       return Padding(
         padding: EdgeInsets.all(16),
         child: Text(
-          'No comments yet',
+          tr('comments.empty'),
           style: TextStyle(
             color: widget.isDarkMode
                 ? DeltaniumTheme.darkTextSecondaryColor
@@ -1101,7 +1100,7 @@ class _PostCommentsSectionState extends State<PostCommentsSection> {
                               ),
                               SizedBox(width: 4),
                               Text(
-                                isPublic ? 'PUBLIC' : 'ENCRYPTED',
+                                isPublic ? tr('post.badge.public').toUpperCase() : tr('post.badge.encrypted').toUpperCase(),
                                 style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w600,
@@ -1178,10 +1177,10 @@ class _PostCommentsSectionState extends State<PostCommentsSection> {
       final now = DateTime.now();
       final diff = now.difference(date);
       
-      if (diff.inMinutes < 1) return 'Just now';
-      if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-      if (diff.inHours < 24) return '${diff.inHours}h ago';
-      if (diff.inDays < 7) return '${diff.inDays}d ago';
+      if (diff.inMinutes < 1) return tr('time.now');
+      if (diff.inMinutes < 60) return tr('time.m', {'n': '${diff.inMinutes}'});
+      if (diff.inHours < 24) return tr('time.h', {'n': '${diff.inHours}'});
+      if (diff.inDays < 7) return tr('time.d', {'n': '${diff.inDays}'});
       
       return '${date.day}/${date.month}/${date.year}';
     } catch (e) {

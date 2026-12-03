@@ -11,6 +11,8 @@ import 'package:deltanium_app/services/chat_service.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:deltanium_app/l10n/app_lang.dart';
+import 'package:deltanium_app/widgets/app_shell.dart';
 
 class MessagesScreen extends StatefulWidget {
   const MessagesScreen({super.key});
@@ -85,7 +87,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
         builder: (_) => ChatConversationScreen(
           conversationId: conversationId,
           otherPubKey: otherPubKey,
-          otherName: otherName.isNotEmpty ? otherName : 'User',
+          otherName: otherName.isNotEmpty ? otherName : tr('msg.user'),
         ),
       ),
     ).then((_) => _loadConversations());
@@ -103,7 +105,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
               ? DeltaniumTheme.surfaceDark
               : DeltaniumTheme.white,
           title: Text(
-            'New Message',
+            tr('msg.new'),
             style: TextStyle(
               color: isDarkMode
                   ? DeltaniumTheme.darkTextPrimaryColor
@@ -116,7 +118,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Enter the public key of the person you want to message:',
+                tr('msg.enterKey'),
                 style: TextStyle(
                   fontSize: 13,
                   color: isDarkMode
@@ -133,7 +135,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                       : DeltaniumTheme.lightTextPrimaryColor,
                 ),
                 decoration: InputDecoration(
-                  hintText: 'Paste public key here...',
+                  hintText: tr('msg.pasteKey'),
                   hintStyle: TextStyle(
                     color: isDarkMode
                         ? DeltaniumTheme.darkTextSecondaryColor
@@ -164,7 +166,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
             TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: Text(
-                'Cancel',
+                tr('common.cancel'),
                 style: TextStyle(
                   color: isDarkMode
                       ? DeltaniumTheme.darkTextSecondaryColor
@@ -202,7 +204,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                   borderRadius: BorderRadius.circular(8),
                 ),
               ),
-              child: const Text('Start Chat'),
+              child: Text(tr('msg.start')),
             ),
           ],
         );
@@ -218,12 +220,15 @@ class _MessagesScreenState extends State<MessagesScreen> {
         backgroundColor: Brand.ink,
         elevation: 0,
         scrolledUnderElevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: Brand.text),
-          onPressed: () => context.go(AppRoutes.localUserHome),
-        ),
+        automaticallyImplyLeading: false,
+        leading: AppLayout.isDesktop(context)
+            ? null
+            : IconButton(
+                icon: const Icon(Icons.arrow_back_rounded, color: Brand.text),
+                onPressed: () => context.go(AppRoutes.localUserHome),
+              ),
         title: Text(
-          'Messages',
+          tr('msg.title'),
           style: GoogleFonts.syne(
             color: Brand.text,
             fontWeight: FontWeight.w700,
@@ -234,7 +239,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
           IconButton(
             icon: const Icon(Icons.edit_square, color: Brand.sand),
             onPressed: _startNewConversation,
-            tooltip: 'New message',
+            tooltip: tr('msg.new'),
           ),
         ],
         bottom: const PreferredSize(
@@ -242,7 +247,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
           child: Divider(height: 1, thickness: 1, color: DeltaniumTheme.dividerDark),
         ),
       ),
-      body: _isLoading
+      body: ContentWidth(child: _isLoading
           ? const Center(child: CircularProgressIndicator(color: Brand.sand))
           : _conversations.isEmpty
               ? Center(
@@ -267,7 +272,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                         ),
                         const SizedBox(height: 20),
                         Text(
-                          'No messages yet',
+                          tr('msg.empty'),
                           style: GoogleFonts.syne(
                             color: Brand.text,
                             fontSize: 20,
@@ -276,7 +281,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Start an encrypted conversation with someone’s public key.',
+                          tr('msg.emptySub'),
                           textAlign: TextAlign.center,
                           style: GoogleFonts.manrope(
                             color: Brand.muted,
@@ -288,7 +293,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                         FilledButton.icon(
                           onPressed: _startNewConversation,
                           icon: const Icon(Icons.edit_rounded, size: 18),
-                          label: const Text('New message'),
+                          label: Text(tr('msg.new')),
                           style: FilledButton.styleFrom(
                             backgroundColor: Brand.sand,
                             foregroundColor: Brand.ink,
@@ -318,7 +323,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                       );
                     },
                   ),
-                ),
+                )),
     );
   }
 }

@@ -6,6 +6,7 @@ import 'package:deltanium_app/services/reaction_service.dart';
 import 'package:deltanium_app/services/app_logger.dart';
 import 'package:deltanium_app/widgets/confirm_storage_cost_dialog.dart';
 import 'package:deltanium_app/widgets/creator_support.dart';
+import 'package:deltanium_app/l10n/app_lang.dart';
 
 class PostReactionsBar extends StatefulWidget {
   final PostMetadata post;
@@ -262,7 +263,7 @@ class _PostReactionsBarState extends State<PostReactionsBar> {
                   ActionChip(
                     avatar: const Icon(Icons.close, size: 16),
                     label: const SizedBox.shrink(),
-                    tooltip: 'Bỏ react',
+                    tooltip: tr('react.remove'),
                     onPressed: () => Navigator.of(context).pop('__remove__'),
                   ),
               ],
@@ -322,7 +323,7 @@ class _PostReactionsBarState extends State<PostReactionsBar> {
         durationDays: storageInfo['durationDays'] as int? ?? 365,
         costPerDay: (storageInfo['estimatedCostPerDay'] as num?)?.toDouble() ?? 0.0,
         estimatedSizeBytes: storageInfo['estimatedSize'] as int? ?? 500,
-        feeBasis: storageInfo['feeBasis'] as String? ?? 'Reaction storage fee',
+        feeBasis: storageInfo['feeBasis'] as String? ?? tr('react.fee'),
         itemLabel: 'reaction',
         monthlyAfter: (storageInfo['monthlyFee'] as num?)?.toDouble() ?? 0,
         onConfirm: () => completer.complete(true),
@@ -370,7 +371,7 @@ class _PostReactionsBarState extends State<PostReactionsBar> {
       firstBlockId: firstBlockId,
       confirmedCharge: totalFee,
       reconfirmCharge: (charge) => mounted
-          ? confirmStorageCharge(context, fileName: 'Reaction', sizeBytes: 0, charge: charge, itemLabel: 'reaction')
+          ? confirmStorageCharge(context, fileName: tr('react.item'), sizeBytes: 0, charge: charge, itemLabel: 'reaction')
           : Future.value(false),
     );
     if (!ok) {
@@ -436,17 +437,17 @@ class _PostReactionsBarState extends State<PostReactionsBar> {
   String _reactionLabel(String kind) {
     switch (kind) {
       case 'like':
-        return 'Like';
+        return tr('react.like');
       case 'love':
-        return 'Love';
+        return tr('react.love');
       case 'laugh':
-        return 'Haha';
+        return tr('react.haha');
       case 'wow':
-        return 'Wow';
+        return tr('react.wow');
       case 'sad':
-        return 'Sad';
+        return tr('react.sad');
       case 'angry':
-        return 'Angry';
+        return tr('react.angry');
       default:
         return kind;
     }

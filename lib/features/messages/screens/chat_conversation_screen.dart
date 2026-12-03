@@ -10,6 +10,8 @@ import 'package:deltanium_app/features/messages/widgets/message_bubble.dart';
 import 'package:deltanium_app/features/messages/widgets/chat_input.dart';
 import 'package:deltanium_app/widgets/confirm_storage_cost_dialog.dart';
 import 'package:deltanium_app/utils/server_time.dart';
+import 'package:deltanium_app/l10n/app_lang.dart';
+import 'package:deltanium_app/widgets/app_shell.dart';
 
 class ChatConversationScreen extends StatefulWidget {
   final String conversationId;
@@ -289,7 +291,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
       AppLogger.log('ChatConversation: send error: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+          SnackBar(content: Text(tr('common.error', {'e': '$e'})), backgroundColor: Colors.red),
         );
       }
     } finally {
@@ -306,7 +308,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
       durationDays: storageInfo['durationDays'] as int? ?? 0,
       costPerDay: (storageInfo['estimatedCostPerDay'] as num?)?.toDouble() ?? 0.0,
       estimatedSizeBytes: storageInfo['estimatedSize'] as int? ?? 0,
-      feeBasis: storageInfo['feeBasis'] as String? ?? 'Storage fee calculated by node',
+      feeBasis: storageInfo['feeBasis'] as String? ?? tr('chat.fee'),
       itemLabel: 'message',
       reservedBundle: storageInfo['perMessage'] != true,
       monthlyAfter: (storageInfo['monthlyFee'] as num?)?.toDouble() ?? 0,
@@ -331,7 +333,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
     } else {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to send message'), backgroundColor: Colors.red),
+          SnackBar(content: Text(tr('chat.sendFailed')), backgroundColor: Colors.red),
         );
       }
     }
@@ -486,13 +488,13 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
           ],
         ),
       ),
-      body: Column(
+      body: ContentWidth(maxWidth: 860, child: Column(
         children: [
           // P2P connection banner
           if (_p2pState == P2PState.connecting)
-            _buildP2PBanner('Establishing P2P connection...', Colors.orange, Icons.sync),
+            _buildP2PBanner(tr('chat.p2pConnecting'), Colors.orange, Icons.sync),
           if (_p2pState == P2PState.connected)
-            _buildP2PBanner('Connected P2P - Messages are direct & encrypted', Colors.green, Icons.bolt),
+            _buildP2PBanner(tr('chat.p2pConnected'), Colors.green, Icons.bolt),
 
           // Messages list
           Expanded(
@@ -506,12 +508,12 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
                             Icon(Icons.waving_hand_outlined, size: 48, color: primaryColor),
                             const SizedBox(height: 12),
                             Text(
-                              'No messages yet',
+                              tr('msg.empty'),
                               style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.bold),
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Say hello to start the conversation!',
+                              tr('chat.sayHello'),
                               style: TextStyle(color: textSecondary, fontSize: 14),
                             ),
                           ],
@@ -540,7 +542,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
             isSending: _isSending,
           ),
         ],
-      ),
+      )),
     );
   }
 
@@ -562,16 +564,16 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
     Color statusColor;
 
     if (_p2pState == P2PState.connected) {
-      statusText = 'P2P Connected';
+      statusText = tr('chat.p2p');
       statusColor = Colors.green;
     } else if (_p2pState == P2PState.connecting) {
-      statusText = 'Connecting P2P...';
+      statusText = tr('chat.p2pShort');
       statusColor = Colors.orange;
     } else if (_isOtherOnline) {
-      statusText = 'Online';
+      statusText = tr('chat.online');
       statusColor = Colors.green;
     } else {
-      statusText = 'Offline';
+      statusText = tr('chat.offline');
       statusColor = textSecondary;
     }
 

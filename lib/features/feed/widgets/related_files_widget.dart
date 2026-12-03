@@ -2,14 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:deltanium_app/services/attachment_downloader.dart';
 import 'package:flutter/foundation.dart';
 import 'package:deltanium_app/config/theme.dart';
-import 'package:http/http.dart' as http;
-import 'package:deltanium_app/services/egress_receipt_service.dart';
-import 'dart:convert';
 import 'dart:typed_data';
-import 'package:deltanium_app/services/crypto_service.dart';
-import 'package:deltanium_app/services/file_crypto_service.dart';
 import 'package:deltanium_app/services/image_cache_service.dart';
 import 'package:deltanium_app/features/feed/widgets/simple_image_widget.dart';
+import 'package:deltanium_app/l10n/app_lang.dart';
 
 
 // Mute verbose logs for RelatedFilesWidget in production
@@ -340,7 +336,7 @@ class _RelatedFilesWidgetState extends State<RelatedFilesWidget> {
               ),
               const SizedBox(width: 8),
               Text(
-                '${widget.relatedFiles.length} related file(s)',
+                tr('files.related', {'n': '${widget.relatedFiles.length}'}),
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
@@ -609,7 +605,7 @@ class _RelatedFilesWidgetState extends State<RelatedFilesWidget> {
                               color: Colors.blue,
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: const Text('ATTACHMENT', style: TextStyle(color: Colors.white, fontSize: 11)),
+                            child: Text(tr('files.attachment').toUpperCase(), style: const TextStyle(color: Colors.white, fontSize: 11)),
                           ),
                         ],
                       ),
@@ -619,12 +615,12 @@ class _RelatedFilesWidgetState extends State<RelatedFilesWidget> {
                 IconButton(
                   icon: const Icon(Icons.download_rounded),
                   onPressed: () => widget.onFileDownload?.call(fileId, nodeEndpoint),
-                  tooltip: 'Download',
+                  tooltip: tr('files.download'),
                 ),
                 IconButton(
                   icon: const Icon(Icons.remove_circle_outline, color: Colors.redAccent),
                   onPressed: () => widget.onFileRemove?.call(fileId),
-                  tooltip: 'Remove',
+                  tooltip: tr('files.remove'),
                 ),
               ],
             ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:deltanium_app/config/theme.dart';
 import 'package:deltanium_app/utils/server_time.dart';
+import 'package:deltanium_app/l10n/app_lang.dart';
 
 class ConversationTile extends StatelessWidget {
   final Map<String, dynamic> conversation;
@@ -90,7 +91,7 @@ class ConversationTile extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          'Tap to open chat',
+                          tr('chat.tapToOpen'),
                           style: TextStyle(
                             color: textSecondary,
                             fontSize: 13,

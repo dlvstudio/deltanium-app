@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:deltanium_app/config/theme.dart';
 import 'dart:typed_data';
 import 'package:deltanium_app/services/image_cache_service.dart';
 import 'package:deltanium_app/services/app_logger.dart';
+import 'package:deltanium_app/l10n/app_lang.dart';
 
 
 class SimpleImageWidget extends StatefulWidget {
@@ -155,7 +155,7 @@ class _SimpleImageWidgetState extends State<SimpleImageWidget> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Loading...',
+                tr('common.loading'),
                 style: TextStyle(
                   fontSize: 12,
                   color: Colors.grey[600],

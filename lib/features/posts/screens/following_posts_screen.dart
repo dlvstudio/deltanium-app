@@ -6,13 +6,10 @@ import 'package:deltanium_app/services/auth_service.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
 import 'package:deltanium_app/services/file_crypto_service.dart';
 import 'package:deltanium_app/features/posts/screens/my_posts_screen.dart';
-import 'package:deltanium_app/features/feed/widgets/related_files_widget.dart';
 import 'package:deltanium_app/features/posts/widgets/optimized_post_list.dart';
-import 'dart:typed_data';
-import 'dart:math' as math;
-import 'package:deltanium_app/config/constants.dart';
 import 'package:deltanium_app/services/app_logger.dart';
 import 'package:deltanium_app/services/store_node_directory.dart';
+import 'package:deltanium_app/l10n/app_lang.dart';
 
 
 class FollowingPostsScreen extends StatefulWidget {
@@ -26,7 +23,7 @@ class _FollowingPostsScreenState extends State<FollowingPostsScreen> {
   final AuthService _authService = AuthService();
   
   bool _isLoading = true;
-  String _loadingMessage = 'Loading following posts...';
+  String _loadingMessage = tr('feed.following.loading');
   String? _errorMessage;
   String? _userPublicKey;
   String? _userMnemonic;
@@ -81,7 +78,7 @@ class _FollowingPostsScreenState extends State<FollowingPostsScreen> {
       _endTiming('Load User Info', startTime);
       setState(() {
         _isLoading = false;
-        _errorMessage = 'You must be logged in to view following posts';
+        _errorMessage = tr('feed.notSignedIn');
       });
     }
   }
@@ -90,14 +87,14 @@ class _FollowingPostsScreenState extends State<FollowingPostsScreen> {
     if (_userPublicKey == null || _userMnemonic == null) {
       setState(() {
         _isLoading = false;
-        _errorMessage = 'Missing user credentials';
+        _errorMessage = tr('feed.noCredentials');
       });
       return;
     }
 
     setState(() {
       _isLoading = true;
-      _loadingMessage = 'Loading following posts...';
+      _loadingMessage = tr('feed.following.loading');
       _errorMessage = null;
       _loadStartTime = DateTime.now();
     });
@@ -105,7 +102,7 @@ class _FollowingPostsScreenState extends State<FollowingPostsScreen> {
     try {
       final storeNodes = await StoreNodeDirectory.listNodes();
       setState(() {
-        _loadingMessage = 'Loading posts from ${storeNodes.length} store node(s)...';
+        _loadingMessage = tr('feed.fromNodes', {'n': '${storeNodes.length}'});
       });
 
       final nodeStartTime = _startTiming('Load Following Posts');
@@ -207,7 +204,7 @@ class _FollowingPostsScreenState extends State<FollowingPostsScreen> {
       AppLogger.log('Error loading following posts: $e');
       setState(() {
         _isLoading = false;
-        _errorMessage = 'Failed to load following posts: ${e.toString()}';
+        _errorMessage = tr('feed.failed', {'e': e.toString()});
       });
     }
   }
@@ -250,7 +247,7 @@ class _FollowingPostsScreenState extends State<FollowingPostsScreen> {
               const Icon(Icons.error_outline, size: 64, color: Colors.red),
               const SizedBox(height: 16),
               Text(
-                'Error',
+                tr('common.errorTitle'),
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
@@ -272,7 +269,7 @@ class _FollowingPostsScreenState extends State<FollowingPostsScreen> {
               const SizedBox(height: 16),
               ElevatedButton(
                 onPressed: _loadFollowingPosts,
-                child: const Text('Retry'),
+                child: Text(tr('common.retry')),
               ),
             ],
           ),
@@ -291,243 +288,9 @@ class _FollowingPostsScreenState extends State<FollowingPostsScreen> {
       userPublicKey: _userPublicKey,
       userMnemonic: _userMnemonic,
       onRefresh: _loadFollowingPosts,
-      emptyMessage: 'No following posts found',
-      emptySubMessage: 'Follow more users to see their posts here',
+      emptyMessage: tr('feed.following.empty'),
+      emptySubMessage: tr('feed.following.emptySub'),
     );
   }
 
-  Widget _buildPostCard(PostMetadata post, String nodeEndpoint, bool isDarkMode) {
-    // If post is decrypted and has content, show as a proper post
-    if (post.isDecrypted && post.textContent != null) {
-      return Card(
-        elevation: 1,
-        margin: const EdgeInsets.only(bottom: 16),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Post header with user info
-              Row(
-                children: [
-                  CircleAvatar(
-                    radius: 20,
-                    backgroundColor: isDarkMode ? DeltaniumTheme.primaryTan : DeltaniumTheme.primaryBrown,
-                    child: const Icon(Icons.person, color: Colors.white, size: 20),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          post.ownerPubKey?.substring(0, 8) ?? 'Unknown',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                            color: isDarkMode
-                                ? DeltaniumTheme.darkTextPrimaryColor
-                                : DeltaniumTheme.lightTextPrimaryColor,
-                          ),
-                        ),
-                        Text(
-                          _formatDate(post.creationTime),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: isDarkMode
-                                ? DeltaniumTheme.darkTextSecondaryColor
-                                : DeltaniumTheme.lightTextSecondaryColor,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  // Show post privacy and ownership status with two separate tags
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // First tag: Privacy Status (PUBLIC/ENCRYPTED)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: post.encryptedType == 'public'
-                              ? Colors.green // Public post
-                              : Colors.red, // Encrypted post
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              post.encryptedType == 'public'
-                                  ? Icons.public // Public post icon
-                                  : Icons.lock, // Encrypted post icon
-                              size: 12,
-                              color: Colors.white,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              post.encryptedType == 'public'
-                                  ? 'PUBLIC'
-                                  : 'ENCRYPTED',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      
-                      const SizedBox(width: 8),
-                      
-                      // Second tag: Following Post
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.blue,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.people,
-                              size: 12,
-                              color: Colors.white,
-                            ),
-                            SizedBox(width: 4),
-                            Text(
-                              'FOLLOWING',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              
-              // Post content
-              const SizedBox(height: 12),
-              Text(
-                post.textContent!,
-                style: TextStyle(
-                  fontSize: 16,
-                  height: 1.4,
-                  color: isDarkMode
-                      ? DeltaniumTheme.darkTextPrimaryColor
-                      : DeltaniumTheme.lightTextPrimaryColor,
-                ),
-              ),
-              
-              // Related files (if any)
-              if (post.attachedMedia != null && post.attachedMedia!.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                RelatedFilesWidget(
-                  relatedFiles: post.attachedMedia!.map((media) => {
-                    'fileId': media['fileId'] ?? 'unknown',
-                    'type': media['type'] ?? 'unknown',
-                    'relationshipType': 'attachment',
-                    'fileName': media['caption'] ?? 'Unknown file',
-                    'fileSize': 0, // Size not available in current structure
-                    'mimeType': 'application/octet-stream',
-                    'uploadTime': DateTime.now().toUtc().toIso8601String(),
-                    'nodeId': 'unknown',
-                    'nodeEndpoint': 'unknown',
-                    'caption': media['caption'] ?? '',
-                    'order': media['order'] ?? 0,
-                  }).toList(),
-                  isDarkMode: isDarkMode,
-                  postNodeEndpoint: nodeEndpoint,
-                  onFileDownload: (fileId, nodeEndpoint) {
-                    // TODO: Implement file download
-                    AppLogger.log('Downloading file $fileId from $nodeEndpoint');
-                  },
-                  onFileRemove: (fileId) {
-                    // TODO: Implement file removal
-                    AppLogger.log('Removing file $fileId from post');
-                  },
-                ),
-              ],
-              
-              // Post actions
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _buildPostAction(Icons.favorite_border, '0', isDarkMode),
-                  _buildPostAction(Icons.chat_bubble_outline, '0', isDarkMode),
-                  _buildPostAction(Icons.repeat, '0', isDarkMode),
-                  _buildPostAction(Icons.share_outlined, '0', isDarkMode),
-                ],
-              ),
-              
-              // Post metadata
-              const SizedBox(height: 8),
-              Text(
-                'ID: ${post.fileId.substring(0, 8)}...',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontFamily: 'monospace',
-                  color: isDarkMode
-                      ? DeltaniumTheme.darkTextSecondaryColor
-                      : DeltaniumTheme.lightTextSecondaryColor,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    // If post is not decrypted or has no content, show placeholder
-    return const SizedBox.shrink();
-  }
-
-  Widget _buildPostAction(IconData icon, String count, bool isDarkMode) {
-    return Row(
-      children: [
-        Icon(
-          icon,
-          size: 20,
-          color: isDarkMode
-              ? DeltaniumTheme.darkTextSecondaryColor
-              : DeltaniumTheme.lightTextSecondaryColor,
-        ),
-        const SizedBox(width: 4),
-        Text(
-          count,
-          style: TextStyle(
-            fontSize: 14,
-            color: isDarkMode
-                ? DeltaniumTheme.darkTextSecondaryColor
-                : DeltaniumTheme.lightTextSecondaryColor,
-          ),
-        ),
-      ],
-    );
-  }
-
-  String _formatDate(DateTime date) {
-    return '${date.day}/${date.month}/${date.year} ${date.hour}:${date.minute.toString().padLeft(2, '0')}';
-  }
-
-  Future<List<Map<String, dynamic>>> _fetchAvailableNodes() async {
-    try {
-      return await StoreNodeDirectory.listNodes(requireNonEmpty: false);
-    } catch (e) {
-      AppLogger.log('Error fetching storage nodes: $e');
-      return [];
-    }
-  }
 } 

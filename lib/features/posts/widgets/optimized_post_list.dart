@@ -3,6 +3,7 @@ import 'package:deltanium_app/config/theme.dart';
 import 'package:deltanium_app/features/posts/screens/my_posts_screen.dart';
 import 'package:deltanium_app/features/posts/widgets/optimized_post_card.dart';
 import 'package:deltanium_app/services/app_logger.dart';
+import 'package:deltanium_app/l10n/app_lang.dart';
 
 
 class OptimizedPostList extends StatefulWidget {
@@ -77,7 +78,7 @@ class _OptimizedPostListState extends State<OptimizedPostList> {
               const SizedBox(height: 16),
               ElevatedButton(
                 onPressed: widget.onRefresh,
-                child: const Text('Refresh'),
+                child: Text(tr('common.refresh')),
               ),
             ],
           ),

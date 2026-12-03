@@ -162,6 +162,11 @@ class DeltaniumTheme {
             side: const BorderSide(color: dividerLight),
           ),
         ),
+        dialogTheme: const DialogThemeData(
+          constraints: BoxConstraints(minWidth: 280, maxWidth: 560),
+          insetPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        ),
+        bottomSheetTheme: const BottomSheetThemeData(constraints: BoxConstraints(maxWidth: 640)),
         dividerTheme: const DividerThemeData(color: dividerLight, thickness: 1),
         tabBarTheme: TabBarThemeData(
           labelColor: tabSelectedLight,
@@ -261,12 +266,16 @@ class DeltaniumTheme {
             side: const BorderSide(color: dividerDark),
           ),
         ),
+        // Dialogs stay a readable width on desktop instead of stretching across the window.
         dialogTheme: DialogThemeData(
+          constraints: const BoxConstraints(minWidth: 280, maxWidth: 560),
+          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
           backgroundColor: surfaceDark,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(Brand.radius + 4),
           ),
         ),
+        bottomSheetTheme: const BottomSheetThemeData(constraints: BoxConstraints(maxWidth: 640)),
         dividerTheme: const DividerThemeData(color: dividerDark, thickness: 1),
         progressIndicatorTheme: const ProgressIndicatorThemeData(color: progressIndicatorDark),
         tabBarTheme: TabBarThemeData(

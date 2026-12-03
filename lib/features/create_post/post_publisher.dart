@@ -9,6 +9,7 @@ import 'package:deltanium_app/services/pre_service.dart';
 import 'package:deltanium_app/services/pre_keys.dart';
 import 'package:deltanium_app/services/wallet_service.dart';
 import 'package:deltanium_app/services/store_placement.dart';
+import 'package:deltanium_app/l10n/app_lang.dart';
 
 /// One file attached to a post.
 class PostMediaInput {
@@ -69,7 +70,7 @@ class PostPublishResult {
 /// The user declined the storage fee.
 class PostPublishCancelled implements Exception {
   @override
-  String toString() => 'Upload cancelled';
+  String toString() => tr('post.cancelled');
 }
 
 /// Publishes a post the way the create-post screen does: pick Store nodes, upload attached files
@@ -113,7 +114,7 @@ class PostPublisher {
     final media = <({PostMediaInput input, Map<String, dynamic> enc})>[];
     for (final m in r.media) {
       try {
-        _progress('Encrypting ${m.name}...');
+        _progress(tr('pub.encrypting', {'name': m.name}));
         final enc = await uploader.encryptForUpload(
           fileData: m.bytes,
           fileName: m.name,
@@ -135,7 +136,7 @@ class PostPublisher {
     }
 
     // 2. The post itself, pointing at the attachments on the primary Store (the others hold the same copies).
-    _progress(media.isEmpty ? 'Creating text post...' : 'Creating post...');
+    _progress(media.isEmpty ? tr('pub.creatingText') : tr('pub.creating'));
     final policyTag = r.preTag;
     final uploadedMedia = [
       for (final x in media)
@@ -189,16 +190,16 @@ class PostPublisher {
     final postFileId = postResult['fileId'] as String;
 
     // 3. Central's exact charge for each item on these Stores, shown once as a total.
-    _progress('Calculating storage cost...');
+    _progress(tr('pub.calculating'));
     Future<StorageChargeItem> quote(String label, int size) async {
       final c = await WalletService.quoteChargeDetail(sizeBytes: size, storeNodes: nodes.length, replicas: nodes.length);
-      if (c == null) throw Exception('Could not get the storage price from Central. Try again.');
+      if (c == null) throw Exception(tr('pub.noPrice'));
       return StorageChargeItem(label, size, c.charge, monthly: c.monthly);
     }
 
     final lines = <StorageChargeItem>[
       for (final x in media) await quote(x.input.name, x.enc['billableBytes'] as int),
-      await quote('Post', StorePlacement.billableBytes(postEntries, postBlocks)),
+      await quote(tr('pub.postItem'), StorePlacement.billableBytes(postEntries, postBlocks)),
     ];
     final storageInfo = <String, dynamic>{
       'totalFee': StorageChargeItem.total(lines),
@@ -208,14 +209,14 @@ class PostPublisher {
       'feeBasis': '',
       'storeNodes': nodes.length,
     };
-    _progress('Awaiting fee confirmation...');
+    _progress(tr('pub.awaitingFee'));
     if (!await confirmStorage(storageInfo)) throw PostPublishCancelled();
 
     // 4. Store each attached file, then the post (it points at them), on the same Stores.
     var chainPending = false;
     for (var i = 0; i < media.length; i++) {
       final x = media[i];
-      _progress('Storing ${x.input.name}...');
+      _progress(tr('pub.storing', {'name': x.input.name}));
       try {
         final placed = await StorePlacement.place(
           escrowFileId: x.enc['fileId'] as String,
@@ -230,10 +231,10 @@ class PostPublisher {
         );
         chainPending |= placed.chainSubmitPending;
       } on StoragePaymentRefused catch (e) {
-        throw Exception('Not enough D to store ${x.input.name}: $e');
+        throw Exception(tr('pub.notEnough', {'name': x.input.name, 'e': '$e'}));
       }
     }
-    _progress('Storing post...');
+    _progress(tr('pub.storingPost'));
     final placed = await StorePlacement.place(
       escrowFileId: postFileId,
       metadataEntries: postEntries,
@@ -246,14 +247,14 @@ class PostPublisher {
       onProgress: onProgress,
     );
     chainPending |= placed.chainSubmitPending;
-    if (chainPending) onWarning?.call('Stored, but a Store could not put it on chain yet. It retries in the background.');
+    if (chainPending) onWarning?.call(tr('pub.chainPending'));
     AppLogger.log('PostPublisher: post $postFileId stored on ${placed.nodes.length} Store(s)');
 
     // 5. Followers post with PRE: re-encryption keys for the current followers (and the author).
     var rekeys = <String, bool>{};
     if (policyTag != null && r.rekeyFor.isNotEmpty) {
       try {
-        _progress('Publishing PRE tag and uploading rekeys...');
+        _progress(tr('pub.rekeys'));
         rekeys = await PreService().generateAndUploadRekeys(
           apiBaseUrl: apiBaseUrl,
           authorPubKey: publicKey,

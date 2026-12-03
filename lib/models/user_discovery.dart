@@ -1,4 +1,5 @@
 import 'package:deltanium_app/utils/server_time.dart';
+import 'package:deltanium_app/l10n/app_lang.dart';
 /// Model for user discovery and search functionality
 class DiscoveredUser {
   final String publicKey;
@@ -66,37 +67,37 @@ class DiscoveredUser {
     final difference = now.difference(joinDate);
     
     if (difference.inDays < 1) {
-      return 'Joined today';
+      return tr('joined.today');
     } else if (difference.inDays < 7) {
-      return 'Joined ${difference.inDays} day${difference.inDays > 1 ? 's' : ''} ago';
+      return tr(difference.inDays > 1 ? 'joined.days' : 'joined.day', {'n': '${difference.inDays}'});
     } else if (difference.inDays < 30) {
       final weeks = (difference.inDays / 7).floor();
-      return 'Joined ${weeks} week${weeks > 1 ? 's' : ''} ago';
+      return tr(weeks > 1 ? 'joined.weeks' : 'joined.week', {'n': '$weeks'});
     } else if (difference.inDays < 365) {
       final months = (difference.inDays / 30).floor();
-      return 'Joined ${months} month${months > 1 ? 's' : ''} ago';
+      return tr(months > 1 ? 'joined.months' : 'joined.month', {'n': '$months'});
     } else {
       final years = (difference.inDays / 365).floor();
-      return 'Joined ${years} year${years > 1 ? 's' : ''} ago';
+      return tr(years > 1 ? 'joined.years' : 'joined.year', {'n': '$years'});
     }
   }
 
   String get lastActiveFormatted {
-    if (lastActive == null) return 'Active recently';
+    if (lastActive == null) return tr('active.recently');
     
     final now = DateTime.now();
     final difference = now.difference(lastActive!);
     
     if (difference.inMinutes < 1) {
-      return 'Active now';
+      return tr('active.now');
     } else if (difference.inMinutes < 60) {
-      return 'Active ${difference.inMinutes}m ago';
+      return tr('active.ago', {'t': tr('time.m', {'n': '${difference.inMinutes}'})});
     } else if (difference.inHours < 24) {
-      return 'Active ${difference.inHours}h ago';
+      return tr('active.ago', {'t': tr('time.h', {'n': '${difference.inHours}'})});
     } else if (difference.inDays < 7) {
-      return 'Active ${difference.inDays}d ago';
+      return tr('active.ago', {'t': tr('time.d', {'n': '${difference.inDays}'})});
     } else {
-      return 'Active ${(difference.inDays / 7).floor()}w ago';
+      return tr('active.ago', {'t': tr('time.w', {'n': '${(difference.inDays / 7).floor()}'})});
     }
   }
 

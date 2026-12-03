@@ -1,6 +1,5 @@
 import 'package:deltanium_app/app/router.dart';
 import 'package:deltanium_app/config/brand.dart';
-import 'package:deltanium_app/config/theme.dart';
 import 'package:deltanium_app/features/feed/widgets/related_files_widget.dart';
 import 'package:deltanium_app/features/posts/screens/my_posts_screen.dart';
 import 'package:deltanium_app/features/posts/widgets/post_comments_section.dart';
@@ -110,8 +109,8 @@ class OptimizedPostCard extends StatelessWidget {
                           _statusChip(
                             label:
                                 post.encryptedType == 'public'
-                                    ? 'Public'
-                                    : 'Encrypted',
+                                    ? tr('post.badge.public')
+                                    : tr('post.badge.encrypted'),
                             icon:
                                 post.encryptedType == 'public'
                                     ? Icons.public_rounded
@@ -120,14 +119,6 @@ class OptimizedPostCard extends StatelessWidget {
                                 post.encryptedType == 'public'
                                     ? Brand.moss
                                     : Brand.danger,
-                          ),
-                          _statusChip(
-                            label: _isPostShared(post) ? 'Shared' : 'Yours',
-                            icon:
-                                _isPostShared(post)
-                                    ? Icons.share_rounded
-                                    : Icons.person_rounded,
-                            accent: Brand.sand,
                           ),
                         ],
                       ),
@@ -221,16 +212,6 @@ class OptimizedPostCard extends StatelessWidget {
                       userPublicKey: userPublicKey,
                       userMnemonic: userMnemonic,
                     ),
-                    const SizedBox(width: 24),
-                    _buildPostAction(Icons.share_outlined, '0', isDarkMode),
-                    const Spacer(),
-                    Text(
-                      'ID: ${post.fileId.substring(0, 8)}...',
-                      style: GoogleFonts.manrope(
-                        fontSize: 10,
-                        color: Brand.muted,
-                      ),
-                    ),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -269,7 +250,7 @@ class OptimizedPostCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Encrypted post',
+                        tr('post.encryptedTitle'),
                         style: GoogleFonts.manrope(
                           fontWeight: FontWeight.w700,
                           fontSize: 15,
@@ -277,7 +258,7 @@ class OptimizedPostCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        'Created ${_formatDate(post.creationTime)}',
+                        tr('post.createdAt', {'d': _formatDate(post.creationTime)}),
                         style: GoogleFonts.manrope(
                           fontSize: 12,
                           color: Brand.muted,
@@ -290,7 +271,7 @@ class OptimizedPostCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Unable to decrypt this post. You may not have access, or the key material is missing.',
+              tr('post.cannotDecrypt'),
               style: GoogleFonts.manrope(
                 fontSize: 13,
                 height: 1.45,
@@ -337,31 +318,6 @@ class OptimizedPostCard extends StatelessWidget {
   String _displayAuthorName(PostMetadata post) =>
       authorLabel(post.ownerPubKey ?? userPublicKey, userPublicKey, name: post.authorName);
 
-  Widget _buildPostAction(IconData icon, String count, bool isDarkMode) {
-    return Row(
-      children: [
-        Icon(
-          icon,
-          size: 20,
-          color:
-              isDarkMode
-                  ? DeltaniumTheme.darkTextSecondaryColor
-                  : DeltaniumTheme.lightTextSecondaryColor,
-        ),
-        const SizedBox(width: 4),
-        Text(
-          count,
-          style: TextStyle(
-            fontSize: 14,
-            color:
-                isDarkMode
-                    ? DeltaniumTheme.darkTextSecondaryColor
-                    : DeltaniumTheme.lightTextSecondaryColor,
-          ),
-        ),
-      ],
-    );
-  }
 
   /// Tapping the author: your own posts open your profile; anyone else's opens Explore on their
   /// public key, which shows their card (follow, message, tip).

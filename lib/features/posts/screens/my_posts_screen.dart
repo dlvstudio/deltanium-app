@@ -17,6 +17,7 @@ import 'package:deltanium_app/services/app_logger.dart';
 import 'package:deltanium_app/services/pre_ffi.dart';
 import 'package:deltanium_app/services/store_node_directory.dart';
 import 'package:deltanium_app/utils/server_time.dart';
+import 'package:deltanium_app/l10n/app_lang.dart';
 
 
 class PostMetadata {
@@ -753,7 +754,7 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
   final AuthService _authService = AuthService();
   
   bool _isLoading = true;
-  String _loadingMessage = 'Loading your posts...';
+  String _loadingMessage = tr('feed.mine.loading');
   String? _errorMessage;
   String? _userPublicKey;
   String? _userMnemonic;
@@ -808,7 +809,7 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
       _endTiming('Load User Info', startTime);
       setState(() {
         _isLoading = false;
-        _errorMessage = 'You must be logged in to view your posts';
+        _errorMessage = tr('feed.notSignedIn');
       });
     }
   }
@@ -817,7 +818,7 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
-      _loadingMessage = 'Loading your posts...';
+      _loadingMessage = tr('feed.mine.loading');
     });
 
     _loadStartTime = DateTime.now();
@@ -849,7 +850,7 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
         final nodeEndpoint = node['endpoint'] as String;
 
         setState(() {
-          _loadingMessage = 'Checking node ${nodeIndex + 1}/${_storeNodes.length}...';
+          _loadingMessage = tr('feed.checkingNode', {'i': '${nodeIndex + 1}', 'n': '${_storeNodes.length}'});
         });
         
         // Add yield control to prevent UI freezing
@@ -964,7 +965,7 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
               final batch = batches[batchIndex];
               
               setState(() {
-                _loadingMessage = 'Processing batch ${batchIndex + 1}/${batches.length} (${batch.length} posts) from node ${nodeIndex + 1}...';
+                _loadingMessage = tr('feed.batch', {'i': '${batchIndex + 1}', 'n': '${batches.length}', 'c': '${batch.length}', 'node': '${nodeIndex + 1}'});
               });
               
               final batchStartTime = _startTiming('Parallel Batch ${batchIndex + 1}');
@@ -1051,7 +1052,7 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
       AppLogger.log('❌ Error loading user posts after ${totalTime}ms: $e');
       setState(() {
         _isLoading = false;
-        _errorMessage = 'Failed to load posts: ${e.toString()}';
+        _errorMessage = tr('feed.failed', {'e': e.toString()});
       });
     }
   }
@@ -1307,7 +1308,7 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
               const Icon(Icons.error, size: 64, color: Colors.red),
               const SizedBox(height: 16),
               Text(
-                'Error',
+                tr('common.errorTitle'),
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
@@ -1329,7 +1330,7 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
               const SizedBox(height: 16),
               ElevatedButton(
                 onPressed: _loadUserPosts,
-                child: const Text('Retry'),
+                child: Text(tr('common.retry')),
               ),
             ],
           ),
@@ -1348,8 +1349,8 @@ class _MyPostsScreenState extends State<MyPostsScreen> {
       userPublicKey: _userPublicKey,
       userMnemonic: _userMnemonic,
       onRefresh: _loadUserPosts,
-      emptyMessage: 'No posts found',
-      emptySubMessage: 'Create your first post to see it here',
+      emptyMessage: tr('feed.mine.empty'),
+      emptySubMessage: tr('feed.mine.emptySub'),
     );
   }
 } 

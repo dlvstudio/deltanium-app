@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:deltanium_app/config/theme.dart';
 import 'package:deltanium_app/utils/server_time.dart';
+import 'package:deltanium_app/l10n/app_lang.dart';
+import 'dart:math' as math;
 
 class MessageBubble extends StatelessWidget {
   final String text;
@@ -44,7 +46,7 @@ class MessageBubble extends StatelessWidget {
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.75,
+          maxWidth: math.min(MediaQuery.sizeOf(context).width * 0.75, 560),
         ),
         margin: const EdgeInsets.symmetric(vertical: 4),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -74,7 +76,7 @@ class MessageBubble extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    'Decrypting...',
+                    tr('chat.decrypting'),
                     style: TextStyle(
                       color: isMe ? Colors.white70 : textSecondary,
                       fontSize: 13,
@@ -90,7 +92,7 @@ class MessageBubble extends StatelessWidget {
                   Icon(Icons.lock, size: 14, color: isMe ? Colors.white54 : textSecondary),
                   const SizedBox(width: 6),
                   Text(
-                    'Unable to decrypt',
+                    tr('chat.cannotDecrypt'),
                     style: TextStyle(
                       color: isMe ? Colors.white54 : textSecondary,
                       fontSize: 13,

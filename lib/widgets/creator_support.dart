@@ -3,6 +3,7 @@ import 'package:deltanium_app/services/wallet_service.dart';
 import 'package:deltanium_app/utils/d_format.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:deltanium_app/l10n/app_lang.dart';
 
 /// Tip and subscribe flows (TOKENOMICS_V2 §9). Creators receive 90% of every payment.
 class CreatorSupport {
@@ -29,7 +30,7 @@ class CreatorSupport {
     final balance = await WalletService.getBalance();
     if (!context.mounted) return;
     if (balance != null && balance <= 0) {
-      _toast(context, 'Your wallet is empty. Top up from your profile to send tips.', error: true);
+      _toast(context, tr('tip.empty'), error: true);
       return;
     }
     final start = balance == null ? _defaultTip : (balance < _defaultTip ? balance.floorToDouble() : _defaultTip);
@@ -39,8 +40,8 @@ class CreatorSupport {
     double? parse() => double.tryParse(controller.text.trim().replaceAll(',', ''));
     String? validate() {
       final a = parse();
-      if (a == null || a <= 0) return 'Enter an amount above 0';
-      if (balance != null && a > balance) return 'More than your balance (${DFormat.d(balance)})';
+      if (a == null || a <= 0) return tr('tip.amountPositive');
+      if (balance != null && a > balance) return tr('tip.overBalance', {'d': DFormat.d(balance)});
       return null;
     }
 
@@ -51,14 +52,14 @@ class CreatorSupport {
             builder:
                 (ctx, setLocal) => AlertDialog(
                   backgroundColor: Brand.panel,
-                  title: Text('Tip ${name ?? 'creator'}', style: GoogleFonts.syne(color: Brand.text)),
+                  title: Text(tr('tip.title', {'name': name ?? tr('tip.creator')}), style: GoogleFonts.syne(color: Brand.text)),
                   content: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'The creator receives 90%. 1 D = 1 VND.'
-                        '${balance == null ? '' : '\nYour balance: ${DFormat.d(balance)}'}',
+                        tr('tip.note') +
+                        (balance == null ? '' : '\n${tr('tip.balance', {'d': DFormat.d(balance)})}'),
                         style: GoogleFonts.manrope(color: Brand.muted, fontSize: 13, height: 1.4),
                       ),
                       const SizedBox(height: 12),
@@ -70,7 +71,7 @@ class CreatorSupport {
                           if (fieldError != null) setLocal(() => fieldError = validate());
                         },
                         decoration: InputDecoration(
-                          labelText: 'Amount (D)',
+                          labelText: tr('profile.redeem.amount'),
                           errorText: fieldError,
                           labelStyle: GoogleFonts.manrope(color: Brand.muted),
                           filled: true,
@@ -81,7 +82,7 @@ class CreatorSupport {
                     ],
                   ),
                   actions: [
-                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('common.cancel'))),
                     FilledButton(
                       onPressed: () {
                         final err = validate();
@@ -92,7 +93,7 @@ class CreatorSupport {
                         Navigator.pop(ctx, true);
                       },
                       style: FilledButton.styleFrom(backgroundColor: Brand.sand, foregroundColor: Brand.ink),
-                      child: const Text('Send tip'),
+                      child: Text(tr('tip.send')),
                     ),
                   ],
                 ),
@@ -104,9 +105,9 @@ class CreatorSupport {
     final r = await WalletService.tip(toPublicKey, amount, postId: postId);
     if (!context.mounted) return;
     if (r.ok) {
-      _toast(context, 'Sent ${DFormat.d(amount)}');
+      _toast(context, tr('tip.sent', {'d': DFormat.d(amount)}));
     } else {
-      _toast(context, 'Tip failed: ${r.error}', error: true);
+      _toast(context, tr('tip.failed', {'e': '${r.error}'}), error: true);
     }
   }
 
@@ -116,7 +117,7 @@ class CreatorSupport {
     final plan = planResp?['plan'] as Map<String, dynamic>?;
     final price = (plan?['pricePerMonthD'] as num?)?.toDouble() ?? 0;
     if (plan == null || plan['active'] != true || price <= 0) {
-      _toast(context, '${name ?? 'This creator'} has no subscription plan yet');
+      _toast(context, tr('sub.noPlan', {'name': name ?? tr('sub.thisCreator')}));
       return;
     }
     final subscribed = await WalletService.isSubscribed(creatorPublicKey);
@@ -127,14 +128,13 @@ class CreatorSupport {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           backgroundColor: Brand.panel,
-          title: Text('Subscribe to ${name ?? 'creator'}', style: GoogleFonts.syne(color: Brand.text)),
+          title: Text(tr('sub.title', {'name': name ?? tr('tip.creator')}), style: GoogleFonts.syne(color: Brand.text)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '${DFormat.d(price)} / month · unlocks subscribers-only posts.'
-                '${subscribed ? '\nYou are already subscribed this month; this extends it.' : ''}',
+                tr('sub.note', {'d': DFormat.d(price)}) + (subscribed ? '\n${tr('sub.extends')}' : ''),
                 style: GoogleFonts.manrope(color: Brand.muted, fontSize: 13, height: 1.4),
               ),
               const SizedBox(height: 12),
@@ -145,21 +145,21 @@ class CreatorSupport {
                     ChoiceChip(
                       selected: months == m,
                       onSelected: (_) => setLocal(() => months = m),
-                      label: Text('$m mo'),
+                      label: Text(tr('sub.months', {'n': '$m'})),
                     ),
                 ],
               ),
               const SizedBox(height: 8),
-              Text('Total ${DFormat.full(price * months)}',
+              Text(tr('sub.total', {'d': DFormat.full(price * months)}),
                   style: GoogleFonts.manrope(color: Brand.sand, fontWeight: FontWeight.w700)),
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('common.cancel'))),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
               style: FilledButton.styleFrom(backgroundColor: Brand.sand, foregroundColor: Brand.ink),
-              child: const Text('Subscribe'),
+              child: Text(tr('search.subscribe')),
             ),
           ],
         ),
@@ -169,6 +169,6 @@ class CreatorSupport {
     final r = await WalletService.subscribe(creatorPublicKey, months: months, amount: price * months);
     if (!context.mounted) return;
     final through = (r.map?['subscription'] as Map<String, dynamic>?)?['paidThroughEpoch'];
-    _toast(context, r.ok ? 'Subscribed through $through' : 'Subscription failed: ${r.error}');
+    _toast(context, r.ok ? tr('sub.done', {'t': '$through'}) : tr('sub.failed', {'e': '${r.error}'}));
   }
 }

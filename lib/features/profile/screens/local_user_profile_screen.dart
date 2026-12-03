@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:deltanium_app/widgets/app_shell.dart';
 
 class LocalUserProfileScreen extends StatefulWidget {
   final UserProfile userProfile;
@@ -198,12 +199,12 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text('Cancel', style: GoogleFonts.manrope(color: Brand.muted)),
+            child: Text(tr('common.cancel'), style: GoogleFonts.manrope(color: Brand.muted)),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: FilledButton.styleFrom(backgroundColor: Brand.sand, foregroundColor: Brand.ink),
-            child: const Text('Confirm'),
+            child: Text(tr('common.confirm')),
           ),
         ],
       ),
@@ -214,40 +215,41 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
 
   Future<void> _showRedeemDialog() async {
     final amount = await _askAmount(
-      title: 'Redeem D to VND',
-      hint: 'For KYC-verified creators and node operators. Fee 1%, minimum 100.000 D, paid weekly to your verified bank account.',
-      label: 'Amount (D)',
+      title: tr('profile.redeem.title'),
+      hint: tr('profile.redeem.hint'),
+      label: tr('profile.redeem.amount'),
     );
     if (amount == null || amount <= 0) return;
     final r = await WalletService.redeem(amount);
-    _toast(r.ok ? 'Redemption requested (${r.map?['status']})' : 'Redemption failed: ${r.error}');
+    _toast(r.ok
+        ? tr('profile.redeem.ok', {'s': '${r.map?['status']}'})
+        : tr('profile.redeem.failed', {'e': '${r.error}'}));
     await _loadWallet();
   }
 
   Future<void> _showPlanDialog() async {
     final current = (_usage?['plan'] as Map<String, dynamic>?)?['pricePerMonthD'] as num?;
     final price = await _askAmount(
-      title: 'Subscription price',
-      hint: 'Monthly price in D for your subscribers-only posts (0 disables). You receive 90%.',
-      label: 'Price per month (D)',
+      title: tr('profile.plan.title'),
+      hint: tr('profile.plan.hint'),
+      label: tr('profile.plan.label'),
       initial: current?.toStringAsFixed(0) ?? '',
     );
     if (price == null || price < 0) return;
     final r = await WalletService.setPlan(price);
-    _toast(r.ok ? 'Subscription price saved' : 'Could not save: ${r.error}');
+    _toast(r.ok ? tr('profile.plan.saved') : tr('common.saveFailed', {'e': '${r.error}'}));
     await _loadWallet();
   }
 
   Future<void> _showEgressCapDialog() async {
     final cap = await _askAmount(
-      title: 'Monthly bandwidth cap',
-      hint: 'Maximum D per month charged for reads beyond your included quota (0 = no cap). '
-          'When reached, your content is served to subscribers only.',
-      label: 'Cap (D / month)',
+      title: tr('profile.cap.title'),
+      hint: tr('profile.cap.hint'),
+      label: tr('profile.cap.label'),
     );
     if (cap == null || cap < 0) return;
     final r = await WalletService.setEgressCap(cap);
-    _toast(r.ok ? 'Bandwidth cap saved' : 'Could not save: ${r.error}');
+    _toast(r.ok ? tr('profile.cap.saved') : tr('common.saveFailed', {'e': '${r.error}'}));
     await _loadWallet();
   }
 
@@ -265,7 +267,6 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
   Widget _usageSummary() {
     final egress = _usage?['egress'] as Map<String, dynamic>?;
     final storage = _usage?['storage'] as Map<String, dynamic>?;
-    final plan = _usage?['plan'] as Map<String, dynamic>?;
     if (_usage == null) return const SizedBox.shrink();
     final style = GoogleFonts.manrope(color: Brand.muted, fontSize: 12, height: 1.5);
     return Padding(
@@ -274,15 +275,13 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Paid storage: ${_mb(storage?['paidBytes'])} · ${storage?['pricePerGbMonth'] ?? 200} D/GB/month per copy, billed monthly',
+            tr('profile.usage.storage', {'size': _mb(storage?['paidBytes']), 'price': '${storage?['pricePerGbMonth'] ?? 200}'}),
             style: style,
           ),
           Text(
-            'Reads this month: ${_mb(egress?['bytes'])} · bandwidth charged ${DFormat.exact((egress?['chargedD'] as num?) ?? 0)}',
+            tr('profile.usage.reads', {'size': _mb(egress?['bytes']), 'd': DFormat.exact((egress?['chargedD'] as num?) ?? 0)}),
             style: style,
           ),
-          if (plan != null && plan['active'] == true)
-            Text('Your subscription: ${DFormat.d(plan['pricePerMonthD'] as num)} / month', style: style),
         ],
       ),
     );
@@ -370,7 +369,7 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  'Edit profile',
+                                  tr('profile.edit'),
                                   style: GoogleFonts.syne(
                                     color: Brand.text,
                                     fontWeight: FontWeight.w800,
@@ -380,7 +379,7 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                                 ),
                               ),
                               IconButton(
-                                tooltip: 'Close',
+                                tooltip: tr('common.close'),
                                 icon: const Icon(Icons.close, color: Brand.muted),
                                 onPressed: isSaving
                                     ? null
@@ -389,19 +388,17 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                             ],
                           ),
                           Text(
-                            'Your profile goes on the chain, signed with your key: everyone can see it, and earlier '
-                            'versions stay in the chain\'s history. Saving costs the network fee (1 D). '
-                            'The birthday is optional and public too.',
+                            tr('profile.edit.note'),
                             style: mutedStyle,
                           ),
                           const SizedBox(height: 22),
                           TextFormField(
                             controller: fullNameController,
                             style: bodyStyle,
-                            decoration: _fieldDecoration(label: 'Full name'),
+                            decoration: _fieldDecoration(label: tr('profile.field.name')),
                             validator: (value) {
                               if (value == null || value.trim().isEmpty) {
-                                return 'Enter your full name';
+                                return tr('profile.field.nameRequired');
                               }
                               return null;
                             },
@@ -429,13 +426,13 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                                   },
                             child: InputDecorator(
                               decoration:
-                                  _fieldDecoration(label: 'Date of birth'),
+                                  _fieldDecoration(label: tr('profile.field.dob')),
                               child: Text(
                                 selectedDateOfBirth != null
                                     ? '${selectedDateOfBirth!.day.toString().padLeft(2, '0')}/'
                                         '${selectedDateOfBirth!.month.toString().padLeft(2, '0')}/'
                                         '${selectedDateOfBirth!.year}'
-                                    : 'Select date',
+                                    : tr('profile.field.selectDate'),
                                 style: selectedDateOfBirth != null
                                     ? bodyStyle
                                     : mutedStyle,
@@ -448,14 +445,14 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                             maxLines: 2,
                             style: bodyStyle,
                             decoration:
-                                _fieldDecoration(label: 'Bio (optional)'),
+                                _fieldDecoration(label: tr('profile.field.bio')),
                           ),
                           const SizedBox(height: 12),
                           TextFormField(
                             controller: avatarUrlController,
                             style: bodyStyle,
                             decoration: _fieldDecoration(
-                              label: 'Avatar URL (optional)',
+                              label: tr('profile.field.avatar'),
                             ),
                           ),
                           if (errorMessage != null) ...[
@@ -513,8 +510,8 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                                         }
                                         ScaffoldMessenger.of(this.context)
                                             .showSnackBar(
-                                          const SnackBar(
-                                            content: Text('Profile updated'),
+                                          SnackBar(
+                                            content: Text(tr('profile.updated')),
                                             backgroundColor: Colors.green,
                                           ),
                                         );
@@ -543,7 +540,7 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                                       ),
                                     )
                                   : Text(
-                                      'Save changes',
+                                      tr('profile.save'),
                                       style: GoogleFonts.manrope(
                                         fontWeight: FontWeight.w700,
                                         fontSize: 15,
@@ -587,12 +584,12 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text(
-                    'Public Key Copied!',
+                  Text(
+                    tr('profile.keyCopied'),
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   Text(
-                    'Share this with others to receive files',
+                    tr('profile.keyCopiedNote'),
                     style: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.9)),
                   ),
                 ],
@@ -615,31 +612,31 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
       final logoutChoice = await showDialog<String>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Logout Options'),
-          content: const Column(
+          title: Text(tr('logout.title')),
+          content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Choose logout type:'),
-              SizedBox(height: 12),
-              Text('• Logout: Switch accounts (keep saved credentials)'),
-              Text('• Complete Logout: Remove all data (delete all saved accounts)'),
+              Text(tr('logout.choose')),
+              const SizedBox(height: 12),
+              Text(tr('logout.normalNote')),
+              Text(tr('logout.completeNote')),
             ],
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(null),
-              child: const Text('Cancel'),
+              child: Text(tr('common.cancel')),
             ),
             TextButton(
               onPressed: () => Navigator.of(context).pop('normal'),
               style: TextButton.styleFrom(foregroundColor: Colors.orange),
-              child: const Text('Logout'),
+              child: Text(tr('logout.normal')),
             ),
             TextButton(
               onPressed: () => Navigator.of(context).pop('complete'),
               style: TextButton.styleFrom(foregroundColor: Colors.red),
-              child: const Text('Complete Logout'),
+              child: Text(tr('logout.complete')),
             ),
           ],
         ),
@@ -669,8 +666,8 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
       if (success) {
         // Show success message
         final message = logoutChoice == 'complete'
-            ? 'Completely logged out - all data cleared'
-            : 'Logged out successfully';
+            ? tr('logout.completeDone')
+            : tr('logout.done');
         
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -691,16 +688,16 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
       } else {
         // Show error message
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Row(
               children: [
-                Icon(Icons.error, color: Colors.white, size: 20),
-                SizedBox(width: 8),
-                Text('Failed to logout. Please try again.'),
+                const Icon(Icons.error, color: Colors.white, size: 20),
+                const SizedBox(width: 8),
+                Text(tr('logout.failed')),
               ],
             ),
             backgroundColor: Colors.red,
-            duration: Duration(seconds: 3),
+            duration: const Duration(seconds: 3),
           ),
         );
       }
@@ -716,7 +713,7 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
             children: [
               const Icon(Icons.error, color: Colors.white, size: 20),
               const SizedBox(width: 8),
-              Expanded(child: Text('Error during logout: $e')),
+              Expanded(child: Text(tr('logout.error', {'e': '$e'}))),
             ],
           ),
           backgroundColor: Colors.red,
@@ -730,6 +727,9 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
     if (raw == null || raw.trim().isEmpty) return '—';
     try {
       final date = DateTime.parse(raw);
+      if (appLang.value == AppLang.vi) {
+        return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+      }
       const months = [
         'January', 'February', 'March', 'April', 'May', 'June',
         'July', 'August', 'September', 'October', 'November', 'December',
@@ -763,17 +763,13 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
             fontWeight: FontWeight.w700,
           ),
         ),
-        actions: const [
-          Padding(
-            padding: EdgeInsets.only(right: 8),
-            child: LangSwitch(color: Brand.muted, activeColor: Brand.sand),
-          ),
-        ],
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: Brand.text),
-          onPressed: () =>
-              context.go(AppRoutes.localUserHome, extra: _profile),
-        ),
+        automaticallyImplyLeading: false,
+        leading: AppLayout.isDesktop(context)
+            ? null
+            : IconButton(
+                icon: const Icon(Icons.arrow_back_rounded, color: Brand.text),
+                onPressed: () => context.go(AppRoutes.localUserHome, extra: _profile),
+              ),
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
           child: Divider(height: 1, thickness: 1, color: DeltaniumTheme.dividerDark),
@@ -847,7 +843,7 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                           side: const BorderSide(color: Brand.line),
                           backgroundColor: Brand.ink.withValues(alpha: 0.55),
                         ),
-                        child: const Text('Edit profile'),
+                        child: Text(tr('profile.edit')),
                       ),
                     ),
                   ],
@@ -861,12 +857,18 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                     color: Brand.text,
                   ),
                 ),
-                if ((_profile.email ?? '').isNotEmpty)
+                if ((_profile.dateOfBirth ?? '').trim().isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      _profile.email!,
-                      style: GoogleFonts.manrope(color: Brand.muted, fontSize: 14),
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.cake_outlined, size: 16, color: Brand.muted),
+                        const SizedBox(width: 6),
+                        Text(
+                          _formatBirthday(_profile.dateOfBirth),
+                          style: GoogleFonts.manrope(color: Brand.muted, fontSize: 14),
+                        ),
+                      ],
                     ),
                   ),
                 if ((_profile.bio ?? '').isNotEmpty) ...[
@@ -896,7 +898,7 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                           const Icon(Icons.key_rounded, size: 18, color: Brand.sand),
                           const SizedBox(width: 8),
                           Text(
-                            'Public key',
+                            tr('profile.publicKey'),
                             style: GoogleFonts.manrope(
                               fontWeight: FontWeight.w700,
                               fontSize: 14,
@@ -907,7 +909,7 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                           IconButton(
                             onPressed: () => _copyPublicKey(context),
                             icon: const Icon(Icons.copy_rounded, size: 18, color: Brand.sand),
-                            tooltip: 'Copy public key',
+                            tooltip: tr('profile.copyKey'),
                             visualDensity: VisualDensity.compact,
                           ),
                         ],
@@ -920,7 +922,7 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                           border: Border.all(color: Brand.moss.withValues(alpha: 0.35)),
                         ),
                         child: Text(
-                          'Compressed · 66 chars',
+                          tr('profile.keyFormat'),
                           style: GoogleFonts.manrope(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -949,7 +951,7 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Share this key so others can send you encrypted files and messages.',
+                        tr('profile.keyNote'),
                         style: GoogleFonts.manrope(
                           fontSize: 12,
                           height: 1.4,
@@ -960,14 +962,7 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                   ),
                 ),
                 const SizedBox(height: 24),
-                Text(
-                  'Wallet',
-                  style: GoogleFonts.syne(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: Brand.text,
-                  ),
-                ),
+                _sectionTitle(tr('profile.wallet')),
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(16),
@@ -979,76 +974,54 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        _walletLoading
-                            ? 'Loading…'
-                            : DFormat.exact(_dBalance ?? 0),
-                        style: GoogleFonts.syne(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w800,
-                          color: Brand.sand,
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _walletLoading ? tr('common.loading') : DFormat.exact(_dBalance ?? 0),
+                              style: GoogleFonts.syne(
+                                fontSize: 28,
+                                fontWeight: FontWeight.w800,
+                                color: Brand.sand,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: tr('common.refresh'),
+                            onPressed: _walletLoading ? null : _loadWallet,
+                            icon: const Icon(Icons.refresh_rounded, color: Brand.muted),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Service credit: 1 D = 1 VND · 1 DLT = 1.000.000 D, backed 1:1 by VND. '
-                        'Top up by bank transfer / VietQR (3% fee).',
+                        tr('profile.walletNote'),
                         style: GoogleFonts.manrope(color: Brand.muted, fontSize: 12, height: 1.4),
                       ),
                       RenewalWarning(margin: const EdgeInsets.only(top: 12), onTopUp: _showTopUpDialog),
                       _usageSummary(),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          FilledButton(
+                          FilledButton.icon(
                             onPressed: _showTopUpDialog,
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: Text(tr('profile.topup')),
                             style: FilledButton.styleFrom(
                               backgroundColor: Brand.sand,
                               foregroundColor: Brand.ink,
                             ),
-                            child: const Text('Top up'),
                           ),
-                          OutlinedButton(
-                            onPressed: _loadWallet,
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Brand.text,
-                              side: const BorderSide(color: Brand.line),
-                            ),
-                            child: const Text('Refresh'),
-                          ),
-                          OutlinedButton(
+                          OutlinedButton.icon(
                             onPressed: () => showMyTopUps(context),
+                            icon: const Icon(Icons.receipt_long_rounded, size: 18),
+                            label: Text(tr('topup.list.title')),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: Brand.text,
                               side: const BorderSide(color: Brand.line),
                             ),
-                            child: Text(tr('topup.list.title')),
-                          ),
-                          OutlinedButton(
-                            onPressed: _showPlanDialog,
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Brand.text,
-                              side: const BorderSide(color: Brand.line),
-                            ),
-                            child: const Text('Subscription price'),
-                          ),
-                          OutlinedButton(
-                            onPressed: _showEgressCapDialog,
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Brand.text,
-                              side: const BorderSide(color: Brand.line),
-                            ),
-                            child: const Text('Bandwidth cap'),
-                          ),
-                          OutlinedButton(
-                            onPressed: _showRedeemDialog,
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Brand.text,
-                              side: const BorderSide(color: Brand.line),
-                            ),
-                            child: const Text('Redeem'),
                           ),
                         ],
                       ),
@@ -1056,23 +1029,39 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                   ),
                 ),
                 const SizedBox(height: 24),
+                _sectionTitle(tr('profile.creator')),
+                const SizedBox(height: 4),
                 Text(
-                  'Account',
-                  style: GoogleFonts.syne(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: Brand.text,
-                  ),
+                  tr('profile.creatorNote'),
+                  style: GoogleFonts.manrope(color: Brand.muted, fontSize: 12, height: 1.4),
                 ),
                 const SizedBox(height: 12),
-                _infoRow(Icons.badge_outlined, 'Name', _profile.fullName ?? '—'),
-                _infoRow(Icons.cake_outlined, 'Birthday', _formatBirthday(_profile.dateOfBirth)),
+                _settingsGroup([
+                  _settingsTile(
+                    icon: Icons.workspace_premium_outlined,
+                    title: tr('profile.plan.title'),
+                    value: _planValue(),
+                    onTap: _showPlanDialog,
+                  ),
+                  _settingsTile(
+                    icon: Icons.speed_rounded,
+                    title: tr('profile.cap.button'),
+                    value: tr('profile.cap.sub'),
+                    onTap: _showEgressCapDialog,
+                  ),
+                  _settingsTile(
+                    icon: Icons.account_balance_outlined,
+                    title: tr('profile.redeem.title'),
+                    value: tr('profile.redeem.sub'),
+                    onTap: _showRedeemDialog,
+                  ),
+                ]),
                 const SizedBox(height: 28),
                 OutlinedButton.icon(
                   onPressed: _handleLogout,
                   icon: const Icon(Icons.logout_rounded, color: Brand.danger),
                   label: Text(
-                    'Logout',
+                    tr('logout.normal'),
                     style: GoogleFonts.manrope(
                       color: Brand.danger,
                       fontWeight: FontWeight.w700,
@@ -1092,33 +1081,46 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
     );
   }
 
-  Widget _infoRow(IconData icon, String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: Brand.muted),
-          const SizedBox(width: 10),
-          Text(
-            label,
-            style: GoogleFonts.manrope(
-              color: Brand.muted,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const Spacer(),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              style: GoogleFonts.manrope(
-                color: Brand.text,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+  Widget _sectionTitle(String text) => Text(
+        text,
+        style: GoogleFonts.syne(fontSize: 18, fontWeight: FontWeight.w700, color: Brand.text),
+      );
+
+  /// The current subscription price, or "off".
+  String _planValue() {
+    final plan = _usage?['plan'] as Map<String, dynamic>?;
+    final price = plan?['pricePerMonthD'] as num?;
+    if (plan == null || plan['active'] != true || price == null || price <= 0) return tr('profile.plan.off');
+    return tr('profile.usage.planShort', {'d': DFormat.d(price)});
   }
+
+  Widget _settingsGroup(List<Widget> tiles) => Container(
+        decoration: BoxDecoration(
+          color: Brand.panel,
+          borderRadius: BorderRadius.circular(Brand.radius + 6),
+          border: Border.all(color: Brand.line),
+        ),
+        child: Column(
+          children: [
+            for (var i = 0; i < tiles.length; i++) ...[
+              if (i > 0) const Divider(height: 1, thickness: 1, color: Brand.line),
+              tiles[i],
+            ],
+          ],
+        ),
+      );
+
+  Widget _settingsTile({
+    required IconData icon,
+    required String title,
+    required String value,
+    required VoidCallback onTap,
+  }) =>
+      ListTile(
+        onTap: onTap,
+        leading: Icon(icon, color: Brand.sand),
+        title: Text(title, style: GoogleFonts.manrope(color: Brand.text, fontWeight: FontWeight.w600)),
+        subtitle: Text(value, style: GoogleFonts.manrope(color: Brand.muted, fontSize: 12)),
+        trailing: const Icon(Icons.chevron_right_rounded, color: Brand.muted),
+      );
 } 

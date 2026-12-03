@@ -9,7 +9,6 @@ import 'package:deltanium_app/config/constants.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
 import 'package:deltanium_app/services/ecies_service.dart';
 import 'package:deltanium_app/services/file_crypto_service.dart';
-import 'package:deltanium_app/services/auth_service.dart';
 import 'package:deltanium_app/services/app_logger.dart';
 
 /// P2P connection state

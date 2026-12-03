@@ -8,22 +8,14 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:io'; // Import for File operations on mobile
 import 'dart:typed_data';
 import 'dart:async';
-import 'dart:convert';
-import 'package:http/http.dart' as http;
 import 'package:deltanium_app/services/crypto_service.dart';
 import 'package:deltanium_app/services/social_service.dart';
 import 'package:deltanium_app/models/user_profile.dart';
-import 'package:deltanium_app/features/file_manager/file_upload_service.dart';
-import 'package:deltanium_app/services/post_service.dart';
-import 'package:deltanium_app/services/pre_service.dart';
 import 'package:deltanium_app/config/constants.dart';
 import 'package:deltanium_app/services/app_logger.dart';
 import 'package:deltanium_app/services/wallet_service.dart';
 import 'package:deltanium_app/widgets/confirm_storage_cost_dialog.dart';
-import 'package:deltanium_app/services/storage_contract_service.dart';
-import 'package:deltanium_app/services/request_signer.dart';
 import 'package:deltanium_app/l10n/app_lang.dart';
-import 'package:deltanium_app/services/store_node_directory.dart';
 import 'package:deltanium_app/services/pre_ffi.dart';
 import 'package:deltanium_app/features/create_post/post_publisher.dart';
 import 'package:deltanium_app/services/pre_keys.dart';
@@ -43,7 +35,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   final _textController = TextEditingController();
   final _focusNode = FocusNode();
   bool _isLoading = false;
-  String _loadingMessage = 'Processing...'; // Progress message
+  String _loadingMessage = tr('post.processing'); // Progress message
   final _imagePicker = ImagePicker();
   final String _apiBaseUrl = AppConstants.apiBaseUrl;  // Central API (includes /api)
   
@@ -53,7 +45,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   // File sharing configuration
   List<String> _sharedWithPublicKeys = []; // List of public keys to share files with
   final _publicKeyController = TextEditingController();
-  bool _showShareSection = false;
   
   // 🆕 Public post configuration removed in favor of shareType 'public'
   
@@ -146,7 +137,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           children: [
             ListTile(
               leading: const Icon(Icons.camera_alt),
-              title: const Text('Take a photo'),
+              title: Text(tr('post.takePhoto')),
               onTap: () {
                 Navigator.pop(context);
                 _pickImage(ImageSource.camera);
@@ -154,7 +145,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             ),
             ListTile(
               leading: const Icon(Icons.photo_library),
-              title: const Text('Choose from gallery'),
+              title: Text(tr('post.gallery')),
               onTap: () {
                 Navigator.pop(context);
                 _pickImage(ImageSource.gallery);
@@ -164,7 +155,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             if (!kIsWeb)
               ListTile(
                 leading: const Icon(Icons.attach_file),
-                title: const Text('Attach a file'),
+                title: Text(tr('post.attachFile')),
                 onTap: () {
                   Navigator.pop(context);
                   _pickFile();
@@ -174,7 +165,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             if (kIsWeb)
               ListTile(
                 leading: const Icon(Icons.attach_file),
-                title: const Text('Attach a file'),
+                title: Text(tr('post.attachFile')),
                 onTap: () {
                   Navigator.pop(context);
                   _pickFile();
@@ -197,9 +188,9 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       if (kIsWeb && source == ImageSource.camera) {
         // Show a message that camera isn't supported on web
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Camera capture is not fully supported in web browsers. Using gallery instead.'),
-            duration: Duration(seconds: 3),
+          SnackBar(
+            content: Text(tr('post.noCameraWeb')),
+            duration: const Duration(seconds: 3),
           ),
         );
         // Force gallery mode on web
@@ -255,19 +246,19 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           } catch (e) {
             AppLogger.log('Error processing image: $e');
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Error processing image: $e')),
+              SnackBar(content: Text(tr('post.imageError', {'e': '$e'}))),
             );
           }
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Maximum 4 media items allowed')),
+            SnackBar(content: Text(tr('post.maxMedia'))),
           );
         }
       }
     } catch (e) {
       AppLogger.log('Error picking image: $e');
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error picking image: $e')),
+        SnackBar(content: Text(tr('post.pickImageError', {'e': '$e'}))),
       );
     }
   }
@@ -295,14 +286,14 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           AppLogger.log('Added image via FilePicker: ${file.name}, size=${file.bytes?.length ?? 0}');
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Maximum 4 media items allowed')),
+            SnackBar(content: Text(tr('post.maxMedia'))),
           );
         }
       }
     } catch (e) {
       AppLogger.log('Error picking image via FilePicker: $e');
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Unable to pick image: $e')),
+        SnackBar(content: Text(tr('post.pickImageError', {'e': '$e'}))),
       );
     }
   }
@@ -339,7 +330,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
               AppLogger.log('File picked on web: $fileName, size: ${file.size} bytes');
             } else {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Could not read file data')),
+                SnackBar(content: Text(tr('post.fileReadError'))),
               );
             }
           } else {
@@ -357,14 +348,14 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           }
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Maximum 4 media items allowed')),
+            SnackBar(content: Text(tr('post.maxMedia'))),
           );
         }
       }
     } catch (e) {
       AppLogger.log('Error picking file: $e');
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error picking file: $e')),
+        SnackBar(content: Text(tr('post.pickFileError', {'e': '$e'}))),
       );
     }
   }
@@ -381,12 +372,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
 
   
   
-  // Toggle share section visibility
-  void _toggleShareSection() {
-    setState(() {
-      _showShareSection = !_showShareSection;
-    });
-  }
   
   // Extract hashtags from text content
   List<String> _extractTags(String text) {
@@ -420,8 +405,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     final userProfile = widget.userProfile;
     if (_shareType == 'followers' && !PreFfi.isSupported) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Creating followers posts is not available on web yet. Use Public or Me, or the native app.'),
+        SnackBar(
+          content: Text(tr('post.followersWebOnly')),
           backgroundColor: DeltaniumTheme.errorColor,
         ),
       );
@@ -429,14 +414,14 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     }
     if (_textController.text.trim().isEmpty && _selectedMedia.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Your post cannot be empty'), backgroundColor: DeltaniumTheme.errorColor),
+        SnackBar(content: Text(tr('post.empty')), backgroundColor: DeltaniumTheme.errorColor),
       );
       return;
     }
     if (_userPublicKey == null || _userMnemonic == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Unable to create post: User authentication missing'),
+        SnackBar(
+          content: Text(tr('post.noAuth')),
           backgroundColor: DeltaniumTheme.errorColor,
         ),
       );
@@ -503,8 +488,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(_sharedWithPublicKeys.isNotEmpty
-              ? 'Post created successfully! Files shared with ${_sharedWithPublicKeys.length} additional users.'
-              : 'Post created successfully!'),
+              ? tr('post.createdShared', {'n': '${_sharedWithPublicKeys.length}'})
+              : tr('post.created')),
           backgroundColor: Colors.green,
           duration: Duration(seconds: _sharedWithPublicKeys.isNotEmpty ? 4 : 2),
         ),
@@ -512,12 +497,12 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       context.go(AppRoutes.localUserHome, extra: userProfile);
     } on PostPublishCancelled {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Upload cancelled')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('post.cancelled'))));
     } catch (e) {
       AppLogger.log('Error creating post: $e');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to create post: ${e.toString()}'), backgroundColor: DeltaniumTheme.errorColor),
+        SnackBar(content: Text(tr('post.failed', {'e': e.toString()})), backgroundColor: DeltaniumTheme.errorColor),
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -537,7 +522,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           onPressed: () => context.go(AppRoutes.localUserHome, extra: userProfile),
         ),
         title: Text(
-          'Deltanium',
+          tr('post.newTitle'),
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.bold,
@@ -563,7 +548,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                       width: 18,
                       child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                     )
-                  : const Text('Post', style: TextStyle(fontWeight: FontWeight.bold)),
+                  : Text(tr('post.submit'), style: const TextStyle(fontWeight: FontWeight.bold)),
             ),
           )
         ],
@@ -599,8 +584,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                 controller: _textController,
                                 focusNode: _focusNode,
                                 maxLines: null,
-                                decoration: const InputDecoration(
-                                  hintText: "What's happening?",
+                                decoration: InputDecoration(
+                                  hintText: tr('post.hint'),
                                   border: InputBorder.none,
                                   contentPadding: EdgeInsets.zero,
                                 ),
@@ -949,69 +934,10 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             IconButton(
               icon: const Icon(Icons.image_outlined),
               color: isDarkMode ? DeltaniumTheme.primaryTan : DeltaniumTheme.primaryBrown,
+              tooltip: tr('post.addMedia'),
               onPressed: _addMedia,
             ),
-            // 🔧 FIX: Always show share button for both posts and media
-            IconButton(
-              icon: Icon(
-                _sharedWithPublicKeys.isNotEmpty ? Icons.share : Icons.share_outlined,
-                color: _sharedWithPublicKeys.isNotEmpty 
-                    ? (isDarkMode ? Colors.green[300] : Colors.green[700])
-                    : (isDarkMode ? DeltaniumTheme.primaryTan : DeltaniumTheme.primaryBrown),
-              ),
-              onPressed: _toggleShareSection,
-              tooltip: _selectedMedia.isNotEmpty ? 'Share files with others' : 'Share post with others',
-            ),
-            IconButton(
-              icon: const Icon(Icons.gif_box_outlined),
-              color: isDarkMode ? DeltaniumTheme.primaryTan : DeltaniumTheme.primaryBrown,
-              onPressed: () {},
-            ),
-            IconButton(
-              icon: const Icon(Icons.ballot_outlined),
-              color: isDarkMode ? DeltaniumTheme.primaryTan : DeltaniumTheme.primaryBrown,
-              onPressed: () {},
-            ),
-            IconButton(
-              icon: const Icon(Icons.emoji_emotions_outlined),
-              color: isDarkMode ? DeltaniumTheme.primaryTan : DeltaniumTheme.primaryBrown,
-              onPressed: () {},
-            ),
-            IconButton(
-              icon: const Icon(Icons.schedule_outlined),
-              color: isDarkMode ? DeltaniumTheme.primaryTan : DeltaniumTheme.primaryBrown,
-              onPressed: () {},
-            ),
-            IconButton(
-              icon: const Icon(Icons.place_outlined),
-              color: isDarkMode ? DeltaniumTheme.primaryTan : DeltaniumTheme.primaryBrown,
-              onPressed: () {},
-            ),
             
-            const Spacer(),
-            
-            // Character counter
-            Builder(
-              builder: (context) {
-                final count = _textController.text.length;
-                final remainingCount = 280 - count;
-                final color = remainingCount < 0 
-                    ? DeltaniumTheme.errorColor 
-                    : remainingCount < 20 
-                        ? DeltaniumTheme.warningColor 
-                        : isDarkMode 
-                            ? DeltaniumTheme.darkTextSecondaryColor 
-                            : DeltaniumTheme.lightTextSecondaryColor;
-                
-                return Text(
-                  remainingCount < 20 ? remainingCount.toString() : '',
-                  style: TextStyle(
-                    color: color,
-                    fontWeight: FontWeight.bold,
-                  ),
-                );
-              },
-            ),
           ],
         ),
       ),
@@ -1098,7 +1024,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                 setState(() {
                   _shareType = val!;
                   _encryptedType = 'public';
-                  _showShareSection = false;
                 });
               },
             ),

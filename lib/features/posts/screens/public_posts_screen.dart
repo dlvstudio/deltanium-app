@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:deltanium_app/config/theme.dart';
-import 'package:deltanium_app/config/constants.dart';
 import 'package:deltanium_app/services/auth_service.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
 import 'package:deltanium_app/features/posts/screens/my_posts_screen.dart';
 import 'package:deltanium_app/features/posts/widgets/optimized_post_list.dart';
 import 'package:deltanium_app/services/app_logger.dart';
 import 'package:deltanium_app/services/store_node_directory.dart';
+import 'package:deltanium_app/l10n/app_lang.dart';
 
 
 class PublicPostsScreen extends StatefulWidget {
@@ -22,7 +22,7 @@ class _PublicPostsScreenState extends State<PublicPostsScreen> {
   final AuthService _authService = AuthService();
 
   bool _isLoading = true;
-  String _loadingMessage = 'Loading public posts...';
+  String _loadingMessage = tr('feed.public.loading');
   String? _errorMessage;
   String? _userPublicKey;
   String? _userMnemonic;
@@ -47,7 +47,7 @@ class _PublicPostsScreenState extends State<PublicPostsScreen> {
     } else {
       setState(() {
         _isLoading = false;
-        _errorMessage = 'You must be logged in to view public posts';
+        _errorMessage = tr('feed.notSignedIn');
       });
     }
   }
@@ -56,14 +56,14 @@ class _PublicPostsScreenState extends State<PublicPostsScreen> {
     if (_userPublicKey == null || _userMnemonic == null) {
       setState(() {
         _isLoading = false;
-        _errorMessage = 'Missing user credentials';
+        _errorMessage = tr('feed.noCredentials');
       });
       return;
     }
 
     setState(() {
       _isLoading = true;
-      _loadingMessage = 'Loading public posts...';
+      _loadingMessage = tr('feed.public.loading');
       _errorMessage = null;
     });
 
@@ -152,7 +152,7 @@ class _PublicPostsScreenState extends State<PublicPostsScreen> {
     } catch (e) {
       setState(() {
         _isLoading = false;
-        _errorMessage = 'Failed to load public posts: ${e.toString()}';
+        _errorMessage = tr('feed.failed', {'e': e.toString()});
       });
     }
   }
@@ -189,7 +189,7 @@ class _PublicPostsScreenState extends State<PublicPostsScreen> {
               const SizedBox(height: 16),
               Text(_errorMessage!),
               const SizedBox(height: 12),
-              ElevatedButton(onPressed: _loadPublicPosts, child: const Text('Retry')),
+              ElevatedButton(onPressed: _loadPublicPosts, child: Text(tr('common.retry'))),
             ],
           ),
         ),
@@ -203,8 +203,8 @@ class _PublicPostsScreenState extends State<PublicPostsScreen> {
       userPublicKey: _userPublicKey,
       userMnemonic: _userMnemonic,
       onRefresh: _loadPublicPosts,
-      emptyMessage: 'No public posts found',
-      emptySubMessage: 'Be the first to create a public post!',
+      emptyMessage: tr('feed.public.empty'),
+      emptySubMessage: tr('feed.public.emptySub'),
     );
   }
 }

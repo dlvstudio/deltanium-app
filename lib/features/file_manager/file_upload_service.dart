@@ -10,6 +10,7 @@ import 'package:deltanium_app/services/app_logger.dart';
 import 'package:deltanium_app/services/wallet_service.dart';
 import 'package:deltanium_app/services/store_placement.dart';
 import 'package:deltanium_app/utils/d_format.dart';
+import 'package:deltanium_app/l10n/app_lang.dart';
 
 // Removed pointycastle import - using WebCrypto for consistency
 
@@ -36,7 +37,7 @@ class FileUploadService {
   }) async {
     final Map<String, dynamic> processedFile;
     if (shareType == 'public') {
-      onProgress?.call('Creating public file...');
+      onProgress?.call(tr('upload.creatingPublic'));
       processedFile = await FileCryptoService.createPublicFile(
         fileData: fileData,
         fileName: fileName,
@@ -48,7 +49,7 @@ class FileUploadService {
         shareType: 'public',
       );
     } else {
-      onProgress?.call('Encrypting file...');
+      onProgress?.call(tr('upload.encrypting'));
       processedFile = await FileCryptoService.encryptAndSplitFile(
         fileData: fileData,
         fileName: fileName,
@@ -164,12 +165,11 @@ class FileUploadService {
         replicas: nodes.length,
         social: socialItem,
       );
-      if (q == null) throw Exception('Could not get the storage price from Central. Try again.');
+      if (q == null) throw Exception(tr('pub.noPrice'));
       if (q.charge > 0) {
         final balance = await WalletService.getBalance() ?? 0;
         if (balance < q.charge) {
-          throw Exception('Storage costs ${DFormat.exact(q.charge)} but your balance is '
-              '${DFormat.exact(balance)}. Top up your wallet first.');
+          throw Exception(tr('upload.short', {'cost': DFormat.exact(q.charge), 'balance': DFormat.exact(balance)}));
         }
         if (confirmCharge != null && !await confirmCharge(q.charge, q.monthly)) throw StorageChargeDeclined();
       }
@@ -186,7 +186,7 @@ class FileUploadService {
         social: socialItem,
         onProgress: onProgress,
       );
-      onProgress?.call('Upload completed!');
+      onProgress?.call(tr('upload.done'));
       return {
         'success': true,
         'fileId': fileId,
@@ -207,7 +207,7 @@ class FileUploadService {
       };
     } catch (e) {
       AppLogger.log('Error in encrypted file upload: $e');
-      onProgress?.call('Upload failed: ${e.toString()}');
+      onProgress?.call(tr('upload.failed', {'e': e.toString()}));
       return {
         'success': false,
         'error': e.toString(),
@@ -227,7 +227,7 @@ class FileUploadService {
   }) async {
     try {
       // Step 1: Get file metadata
-      onProgress?.call('Fetching file metadata...');
+      onProgress?.call(tr('download.metadata'));
       await Future.delayed(Duration(milliseconds: 10)); // Yield control
       
       final metadataPath = '/api/file/metadata/$fileId';
@@ -259,7 +259,7 @@ class FileUploadService {
       AppLogger.log('Download: File $fileName, size: $fileSize bytes, blocks: $blockCount');
       
       // Step 2: Download all encrypted blocks with progress
-      onProgress?.call('Downloading encrypted blocks...');
+      onProgress?.call(tr('download.blocks'));
       await Future.delayed(Duration(milliseconds: 10)); // Yield control
       
       AppLogger.log('Downloading $blockCount encrypted blocks...');
@@ -275,7 +275,7 @@ class FileUploadService {
       for (int i = 0; i < blockCount; i++) {
         // Update progress for each block
         final progressPercent = ((i / blockCount) * 50).round(); // 50% for download
-        onProgress?.call('Downloading block ${i + 1}/$blockCount ($progressPercent%)...');
+        onProgress?.call(tr('download.block', {'i': '${i + 1}', 'n': '$blockCount', 'p': '$progressPercent'}));
         await Future.delayed(Duration(milliseconds: 20)); // Yield control
         
         final blockId = blockIds[i] as String;
@@ -304,7 +304,7 @@ class FileUploadService {
       }
       
       // Step 3: Decrypt the file with progress
-      onProgress?.call('Decrypting file...');
+      onProgress?.call(tr('download.decrypting'));
       await Future.delayed(Duration(milliseconds: 10)); // Yield control
       
       AppLogger.log('Decrypting file...');
@@ -314,7 +314,7 @@ class FileUploadService {
         userPublicKey: userPublicKey,
         mnemonic: mnemonic,
         onProgress: (message) {
-          onProgress?.call('Decrypting: $message');
+          onProgress?.call(tr('download.decryptingStep', {'m': message}));
         },
       );
       
@@ -326,7 +326,7 @@ class FileUploadService {
         AppLogger.log('Download: Decrypted preview: ${preview.map((b) => b.toRadixString(16).padLeft(2, '0')).join(' ')}');
       }
       
-      onProgress?.call('Download completed!');
+      onProgress?.call(tr('download.done'));
       
       return {
         'success': true,
@@ -337,7 +337,7 @@ class FileUploadService {
       };
     } catch (e) {
       AppLogger.log('Error downloading and decrypting file: $e');
-      onProgress?.call('Download failed: ${e.toString()}');
+      onProgress?.call(tr('download.failed', {'e': e.toString()}));
       return {
         'success': false,
         'error': e.toString(),
@@ -390,5 +390,5 @@ class FileUploadService {
 /// The user declined the storage charge shown before upload; nothing was uploaded or paid.
 class StorageChargeDeclined implements Exception {
   @override
-  String toString() => 'Upload cancelled: storage fee not confirmed';
+  String toString() => tr('upload.cancelled');
 }

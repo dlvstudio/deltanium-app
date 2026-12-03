@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:math' as math;
 import 'package:crypto/crypto.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
 import 'package:deltanium_app/services/ecies_service.dart';
 import 'package:deltanium_app/services/pre_ffi.dart';
@@ -13,7 +12,6 @@ import 'package:bip39/bip39.dart' as bip39;
 import 'package:deltanium_app/services/pre_ffi.dart';
 import 'package:flutter/foundation.dart';
 import 'package:webcrypto/webcrypto.dart';
-import 'dart:isolate';
 import 'package:deltanium_app/services/app_logger.dart';
 
 

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:deltanium_app/services/app_logger.dart';
 import 'package:deltanium_app/services/wallet_service.dart';
 import 'package:deltanium_app/utils/d_format.dart';
+import 'package:deltanium_app/l10n/app_lang.dart';
 
 /// One line of what an upload costs, e.g. ("Image photo.png", 37.3028).
 typedef StorageChargeLine = ({String label, double charge});
@@ -144,23 +145,21 @@ class _ConfirmStorageCostDialogState extends State<ConfirmStorageCostDialog> {
 
   (bool ok, String note) _note() {
     if (widget.totalFee <= 0) {
-      return (true, 'Free: nothing is deducted from your wallet.');
+      return (true, tr('storage.free'));
     }
-    if (!_loaded) return (false, 'Checking your balance…');
+    if (!_loaded) return (false, tr('storage.checking'));
     final total = DFormat.exact(widget.totalFee);
     if (_short) {
       return (
         false,
-        'This needs $total and your balance is ${DFormat.exact(_balance!)}. Top up from your profile first.',
+        tr('storage.short', {'total': total, 'balance': DFormat.exact(_balance!)}),
       );
     }
-    final after = _balance == null ? '' : ' Balance after: ${DFormat.exact(_balance! - widget.totalFee)}.';
+    final after = _balance == null ? '' : ' ${tr('storage.after', {'d': DFormat.exact(_balance! - widget.totalFee)})}';
     final monthly = widget.monthlyAfter > 0
-        ? ' This pays the first month, straight to the Stores. Each later month costs '
-            '${DFormat.exact(widget.monthlyAfter)}: nothing is taken by itself, the app reminds you before the month ends '
-            'and you renew it. If you do not, the Stores keep it 30 more days, then delete it.'
+        ? ' ${tr('storage.monthly', {'d': DFormat.exact(widget.monthlyAfter)})}'
         : '';
-    return (false, 'Exactly $total is deducted from your wallet when you confirm.$after$monthly');
+    return (false, '${tr('storage.deduct', {'total': total})}$after$monthly');
   }
 
   @override
@@ -168,7 +167,7 @@ class _ConfirmStorageCostDialogState extends State<ConfirmStorageCostDialog> {
     final (free, note) = _note();
     final accent = free ? Colors.green : (_short ? Colors.red : Colors.orange);
     return AlertDialog(
-      title: const Text('Confirm storage'),
+      title: Text(tr('storage.title')),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -176,17 +175,17 @@ class _ConfirmStorageCostDialogState extends State<ConfirmStorageCostDialog> {
           children: [
             Text(
               widget.reservedBundle
-                  ? 'This conversation reserves space on a storage node for its ${widget.itemLabel}s:'
-                  : 'Your ${widget.itemLabel} will be stored with the following terms:',
+                  ? tr('storage.reserved', {'items': tr('storage.items.${widget.itemLabel}')})
+                  : tr('storage.terms', {'item': tr('storage.item.${widget.itemLabel}')}),
               style: const TextStyle(fontSize: 14),
             ),
             const SizedBox(height: 16),
             if (widget.estimatedSizeBytes > 0)
-              _row(widget.reservedBundle ? 'Reserved space:' : 'Size:', _formatSize(widget.estimatedSizeBytes)),
+              _row(widget.reservedBundle ? tr('storage.reservedSpace') : tr('storage.size'), _formatSize(widget.estimatedSizeBytes)),
             for (final l in widget.breakdown) _row(l.label, DFormat.exact(l.charge)),
-            _row('You pay now:', DFormat.exact(widget.totalFee), bold: true),
+            _row(tr('storage.payNow'), DFormat.exact(widget.totalFee), bold: true),
             if (widget.monthlyAfter > 0)
-              _row('Then each month:', DFormat.exact(widget.monthlyAfter), bold: true),
+              _row(tr('storage.eachMonth'), DFormat.exact(widget.monthlyAfter), bold: true),
             if (widget.feeBasis.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 2),
@@ -215,7 +214,7 @@ class _ConfirmStorageCostDialogState extends State<ConfirmStorageCostDialog> {
             widget.onCancel();
             Navigator.of(context).pop();
           },
-          child: const Text('Cancel', style: TextStyle(color: Colors.red)),
+          child: Text(tr('common.cancel'), style: const TextStyle(color: Colors.red)),
         ),
         ElevatedButton(
           onPressed: (widget.totalFee > 0 && !_loaded) || _short
@@ -226,7 +225,7 @@ class _ConfirmStorageCostDialogState extends State<ConfirmStorageCostDialog> {
                   Navigator.of(context).pop();
                 },
           style: ElevatedButton.styleFrom(backgroundColor: Colors.blue),
-          child: const Text('Confirm & upload', style: TextStyle(color: Colors.white)),
+          child: Text(tr('storage.confirm'), style: const TextStyle(color: Colors.white)),
         ),
       ],
     );

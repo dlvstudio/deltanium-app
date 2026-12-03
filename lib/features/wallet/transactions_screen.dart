@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'package:deltanium_app/widgets/app_shell.dart';
 
 enum _Filter { all, received, sent }
 
@@ -71,13 +72,16 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         appBar: AppBar(
           backgroundColor: Brand.ink,
           foregroundColor: Brand.text,
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => context.canPop() ? context.pop() : context.go(AppRoutes.localUserHome),
-          ),
+          // On a wide screen the sidebar is the way back.
+          automaticallyImplyLeading: false,
+          leading: AppLayout.isDesktop(context)
+              ? null
+              : IconButton(
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: () => context.canPop() ? context.pop() : context.go(AppRoutes.localUserHome),
+                ),
           title: Text(tr('tx.title'), style: GoogleFonts.syne(fontWeight: FontWeight.w700)),
           actions: [
-            const LangSwitch(color: Brand.muted, activeColor: Brand.sand),
             IconButton(
               tooltip: tr('tx.refresh'),
               icon: const Icon(Icons.refresh_rounded),

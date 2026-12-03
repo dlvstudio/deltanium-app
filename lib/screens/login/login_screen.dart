@@ -263,7 +263,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ),
                               IconButton(
-                                tooltip: 'Close',
+                                tooltip: tr('common.close'),
                                 icon: const Icon(Icons.close, color: Brand.muted),
                                 onPressed: () => Navigator.pop(context),
                               ),

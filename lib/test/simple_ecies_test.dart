@@ -1,6 +1,4 @@
 import 'dart:typed_data';
-import 'dart:convert';
-import 'dart:math' as math;
 
 /// Simple ECIES test without dependencies on web-specific packages
 void main() async {

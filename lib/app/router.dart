@@ -1,24 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:deltanium_app/screens/login/login_screen.dart';
-import 'package:deltanium_app/features/profile/screens/profile_screen.dart';
 import 'package:deltanium_app/services/social_migration.dart';
 import 'package:deltanium_app/services/user_service.dart';
 import 'package:deltanium_app/features/profile/screens/local_user_profile_screen.dart';
-import 'package:deltanium_app/features/settings/screens/settings_screen.dart';
 import 'package:deltanium_app/features/search/screens/search_screen.dart';
-import 'package:deltanium_app/features/notifications/screens/notifications_screen.dart';
 import 'package:deltanium_app/features/messages/screens/messages_screen.dart';
 import 'package:deltanium_app/features/wallet/transactions_screen.dart';
 import 'package:deltanium_app/features/messages/screens/chat_conversation_screen.dart';
 import 'package:deltanium_app/features/create_post/screens/create_post_screen.dart';
 import 'package:deltanium_app/features/local_user/local_user_home_screen.dart';
-import 'package:deltanium_app/features/file_manager/screens/secure_file_upload_screen.dart';
 import 'package:deltanium_app/features/landing/screens/landing_screen.dart';
 import 'package:deltanium_app/models/user_profile.dart';
+import 'package:deltanium_app/widgets/app_shell.dart';
 import 'package:deltanium_app/data/mock/mock_data.dart';
 import 'package:deltanium_app/services/auth_service.dart';
 import 'package:deltanium_app/services/app_logger.dart';
+import 'package:deltanium_app/l10n/app_lang.dart';
 
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
@@ -29,17 +27,13 @@ class AppRoutes {
   static const String landing = '/';
   static const String login = '/login';
   static const String home = '/home';
-  static const String profile = '/profile';
   static const String localUserProfile = '/profile/me';
-  static const String settings = '/settings';
   static const String search = '/search';
-  static const String notifications = '/notifications';
   static const String messages = '/messages';
   static const String transactions = '/transactions';
   static const String chatConversation = '/messages/chat';
   static const String createPost = '/create-post';
   static const String localUserHome = '/app';
-  static const String secureFileUpload = '/secure-file-upload';
 }
 
 // Helper function to convert MockUser to UserProfile
@@ -138,7 +132,6 @@ Future<GoRouter> configureRouter() async {
         AppRoutes.localUserHome,
         AppRoutes.localUserProfile,
         AppRoutes.createPost,
-        AppRoutes.secureFileUpload,
         AppRoutes.messages,
         AppRoutes.chatConversation,
         AppRoutes.transactions,
@@ -203,9 +196,9 @@ Future<GoRouter> configureRouter() async {
               }
               
               // This should not happen since redirect should have caught it
-              return const Scaffold(
+              return Scaffold(
                 body: Center(
-                  child: Text('Authentication required'),
+                  child: Text(tr('router.authRequired')),
                 ),
               );
             },
@@ -213,21 +206,12 @@ Future<GoRouter> configureRouter() async {
         },
       ),
       
-      // Profile routes
-      GoRoute(
-        path: AppRoutes.profile,
-        name: 'profile',
-        builder: (context, state) {
-          final userId = state.uri.queryParameters['id'];
-          return ProfileScreen(userId: userId);
-        },
-      ),
       
       // Local user profile route
       GoRoute(
         path: AppRoutes.localUserProfile,
         name: 'localUserProfile',
-        builder: (context, state) {
+        builder: _shell(2, (context, state) {
           final extra = state.extra;
           if (extra is UserProfile) {
             return LocalUserProfileScreen(userProfile: extra);
@@ -251,15 +235,9 @@ Future<GoRouter> configureRouter() async {
               return LocalUserProfileScreen(userProfile: _getUserProfile());
             },
           );
-        },
+        }),
       ),
       
-      // Settings route
-      GoRoute(
-        path: AppRoutes.settings,
-        name: 'settings',
-        builder: (context, state) => const SettingsScreen(),
-      ),
       
       // Search route
       GoRoute(
@@ -268,39 +246,33 @@ Future<GoRouter> configureRouter() async {
         builder: (context, state) => SearchScreen(initialQuery: state.uri.queryParameters['q']),
       ),
       
-      // Notifications route
-      GoRoute(
-        path: AppRoutes.notifications,
-        name: 'notifications',
-        builder: (context, state) => const NotificationsScreen(),
-      ),
       
       // Wallet transactions route
       GoRoute(
         path: AppRoutes.transactions,
         name: 'transactions',
-        builder: (context, state) => const TransactionsScreen(),
+        builder: _shell(4, (context, state) => const TransactionsScreen()),
       ),
 
       // Messages route
       GoRoute(
         path: AppRoutes.messages,
         name: 'messages',
-        builder: (context, state) => const MessagesScreen(),
+        builder: _shell(3, (context, state) => const MessagesScreen()),
       ),
       
       // Chat conversation route
       GoRoute(
         path: AppRoutes.chatConversation,
         name: 'chatConversation',
-        builder: (context, state) {
+        builder: _shell(3, (context, state) {
           final extra = state.extra as Map<String, dynamic>?;
           return ChatConversationScreen(
             conversationId: extra?['conversationId'] ?? '',
             otherPubKey: extra?['otherPubKey'] ?? '',
             otherName: extra?['otherName'] ?? 'User',
           );
-        },
+        }),
       ),
       
       // Create post route
@@ -334,18 +306,12 @@ Future<GoRouter> configureRouter() async {
         },
       ),
       
-      // Secure File Upload route
-      GoRoute(
-        path: AppRoutes.secureFileUpload,
-        name: 'secureFileUpload',
-        builder: (context, state) => const SecureFileUploadScreen(),
-      ),
     ],
     
     // Error handling for unknown routes
     errorBuilder: (context, state) => Scaffold(
       appBar: AppBar(
-        title: const Text('Page Not Found'),
+        title: Text(tr('router.notFound')),
       ),
       body: Center(
         child: Column(
@@ -359,11 +325,11 @@ Future<GoRouter> configureRouter() async {
               ),
             ),
             const SizedBox(height: 16),
-            Text('Path not found: ${state.uri.path}'),
+            Text(tr('router.pathNotFound', {'p': state.uri.path})),
             const SizedBox(height: 24),
             ElevatedButton(
               onPressed: () => context.go(AppRoutes.localUserHome),
-              child: const Text('Go to Home'),
+              child: Text(tr('router.home')),
             ),
           ],
         ),
@@ -390,4 +356,8 @@ final router = GoRouter(
       ),
     ),
   ],
-); 
+);
+
+/// Puts a signed-in page inside the app shell (the sidebar on wide screens), with [index] highlighted.
+GoRouterWidgetBuilder _shell(int index, GoRouterWidgetBuilder page) =>
+    (context, state) => AppShell(selectedIndex: index, child: page(context, state));
