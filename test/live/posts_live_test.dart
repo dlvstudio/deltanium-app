@@ -1,6 +1,6 @@
-// Live testnet checks of posting with attachments and of followers posts (Umbral PRE), through the app's own
+// Live testnet checks of posting with attachments and of followers posts (group keys over ML-KEM), through the app's own
 // services: RegistrationService, PostPublisher, AttachmentDownloader, FollowingFeedService, FileCryptoService.
-// Runs only with LIVE_TESTNET=1 and the native libraries (DELTANIUM_NATIVE_CRYPTO=1, DELTANIUM_UMBRAL=1); build with
+// Runs only with LIVE_TESTNET=1 and the native libraries (DELTANIUM_NATIVE_CRYPTO=1); build with
 //   --dart-define=NETWORK_ID=deltanium-test --dart-define=CENTRAL_API_BASE=https://testnet-api.deltanium.com/api
 // Each run registers three throwaway QA identities on testnet and stores a few small files (free tier).
 import 'dart:convert';
@@ -19,7 +19,7 @@ import 'package:deltanium_app/services/dltp/dltp_client_io.dart';
 import 'package:deltanium_app/services/dltp/node_address.dart';
 import 'package:deltanium_app/services/file_crypto_service.dart';
 import 'package:deltanium_app/services/following_feed_service.dart';
-import 'package:deltanium_app/services/pre_keys.dart';
+import 'package:deltanium_app/services/pq_group_keys.dart';
 import 'package:deltanium_app/services/registration_service.dart';
 import 'package:deltanium_app/services/store_node_directory.dart';
 import 'package:deltanium_app/services/user_discovery_service.dart';
@@ -43,8 +43,7 @@ String _sha(List<int> b) => crypto.sha256.convert(b).toString();
 
 void main() {
   final enabled = Platform.environment['LIVE_TESTNET'] == '1' &&
-      Platform.environment['DELTANIUM_NATIVE_CRYPTO'] == '1' &&
-      Platform.environment['DELTANIUM_UMBRAL'] == '1';
+      Platform.environment['DELTANIUM_NATIVE_CRYPTO'] == '1';
   final run = DateTime.now().toUtc().millisecondsSinceEpoch.toRadixString(36);
   late RegisteredIdentity a, b, c;
 
@@ -172,8 +171,8 @@ void main() {
     expect(_sha(r['imageData'] as Uint8List), _sha(big));
   }, skip: !enabled, timeout: const Timeout(Duration(minutes: 8)));
 
-  test('a followers post (PRE): the follower reads it, a stranger cannot, nobody can take the follower\'s rekey', () async {
-    final tag = PreKeys.followersTag(); // PRE v2: per-tag author key, monthly tag
+  test('a followers post (group key over ML-KEM): the follower reads it, a stranger cannot, nobody can take the follower\'s grant', () async {
+    final tag = PqGroupKeys.followersTag(); // monthly group key
     await actAs(b);
     await UserDiscoveryService().followUser(a.publicKey); // B follows A (already true on later runs with fixed identities)
 
@@ -188,17 +187,17 @@ void main() {
       preTag: tag,
       rekeyFor: [a.publicKey, b.publicKey],
     ));
-    expect(published.rekeys[b.publicKey], isTrue, reason: 'rekey A->B uploaded');
-    expect(published.rekeys[a.publicKey], isTrue, reason: 'the author\'s own rekey A->A is accepted');
+    expect(published.rekeys[b.publicKey], isTrue, reason: 'grant for B uploaded (B has published an ML-KEM key)');
+    expect(published.rekeys[a.publicKey], isTrue, reason: 'the author\'s own grant is accepted');
 
-    // B: the post appears in the Following feed, decrypted through the rekey.
+    // B: the post appears in the Following feed, decrypted through B's grant.
     await actAs(b);
     final feedB = await FollowingFeedService().getFollowingFeed();
     final mine = feedB.where((p) => p.fileId == published.fileId || p.textContent == text).toList();
     expect(mine, isNotEmpty, reason: 'B sees A\'s followers post');
     expect(mine.first.textContent, text);
 
-    // C (not a follower): not in the feed, and Central has no rekey for C.
+    // C (not a follower): not in the feed, and Central has no grant for C.
     await actAs(c);
     final feedC = await FollowingFeedService().getFollowingFeed();
     expect(feedC.where((p) => p.textContent == text), isEmpty);
@@ -207,16 +206,16 @@ void main() {
           followerPubKey: c.publicKey, followingPubKey: a.publicKey, policyTag: tag, mnemonic: c.mnemonic),
       isNull,
     );
-    // C cannot fetch B's rekey by naming B: the proof of possession is signed with C's key.
+    // C cannot fetch B's grant by naming B: the proof of possession is signed with C's key.
     expect(
       await FileCryptoService.fetchRekeyFromCentral(
           followerPubKey: b.publicKey, followingPubKey: a.publicKey, policyTag: tag, mnemonic: c.mnemonic),
       isNull,
     );
-    // B has no key for another month (PRE v2: a key per month).
+    // B has no key for another month (a key per month).
     expect(
       await FileCryptoService.fetchRekeyFromCentral(
-          followerPubKey: b.publicKey, followingPubKey: a.publicKey, policyTag: PreKeys.followersTag(DateTime.utc(2001, 1, 1)), mnemonic: b.mnemonic),
+          followerPubKey: b.publicKey, followingPubKey: a.publicKey, policyTag: PqGroupKeys.followersTag(DateTime.utc(2001, 1, 1)), mnemonic: b.mnemonic),
       isNull,
     );
     // B can.

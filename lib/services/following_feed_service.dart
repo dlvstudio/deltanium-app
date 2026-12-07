@@ -1,11 +1,11 @@
+import 'dart:typed_data';
 import 'dart:convert';
 import 'package:deltanium_app/services/egress_receipt_service.dart';
 import 'package:deltanium_app/services/auth_service.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
 import 'package:deltanium_app/models/user_discovery.dart';
 import 'package:deltanium_app/services/file_crypto_service.dart';
-import 'package:deltanium_app/services/pre_service.dart';
-import 'package:deltanium_app/services/pre_ffi.dart';
+import 'package:deltanium_app/services/pq_group_keys.dart';
 import 'package:deltanium_app/features/posts/screens/my_posts_screen.dart';
 import 'package:deltanium_app/config/constants.dart';
 import 'package:deltanium_app/services/app_logger.dart';
@@ -101,23 +101,7 @@ class FollowingFeedService {
             try {
               final fid = (post['fileId'] ?? post['FileId'])?.toString() ?? '';
               if (fid.isNotEmpty && seenFileIds.contains(fid)) continue;
-              // Prefer explicit owner/author keys. If PRE post lacks them, derive pkA from PRE bundle.
               String authorPk = (post['ownerPubKey'] ?? post['authorPublicKey'] ?? '') as String? ?? '';
-              final capsuleFor = (post['capsuleFor'] ?? post['CapsuleFor']) as String?;
-              final policyTag = (post['policyTag'] ?? post['PolicyTag']) as String?;
-              if ((authorPk.isEmpty || authorPk.length < 66) && capsuleFor == 'tag' && policyTag != null) {
-                try {
-                  final b64 = (post['encryptedKey'] ?? post['EncryptedKey']) as String?;
-                  if (b64 != null && b64.isNotEmpty) {
-                    final bundle = base64Decode(b64);
-                    final pre = PreService();
-                    final pkABytes = pre.extractAuthorPkFromBundle(bundle);
-                    if (pkABytes != null && pkABytes.isNotEmpty) {
-                      authorPk = pkABytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-                    }
-                  }
-                } catch (_) {}
-              }
               if (authorPk.isEmpty) {
                 authorPk = (post['recipientPubKey'] ?? '') as String? ?? '';
               }
@@ -329,12 +313,10 @@ class FollowingFeedService {
         );
       }
 
-      // Option 2: PRE (tag-based)
+      // Followers post (group key, tag-based)
       if (capsuleFor == 'tag' && policyTag is String && policyTag.isNotEmpty) {
         try {
-          final pre = PreService();
-          // Client mode: Central gives this follower the rekey A->me (proof of possession), the app transforms the
-          // post's PRE capsule locally and decapsulates it. (The Store proxy re-encrypt path is not used.)
+          // Central gives this follower their grant for the tag (proof of possession); it opens the post's capsule.
           final capsuleB64 = (postFile['encapsulatedForRecipient'] ?? postFile['EncapsulatedForRecipient']) as String?;
           if (capsuleB64 == null || capsuleB64.isEmpty) {
             AppLogger.log('❌ PRE: post has no capsule for followers');
@@ -350,17 +332,12 @@ class FollowingFeedService {
             AppLogger.log('❌ PRE: no rekey for this follower');
             return null;
           }
-          final reencBundle = PreFfi.instance().reencrypt(
-            encapsulatedForAuthor: base64Decode(capsuleB64),
-            rekey: base64Decode(rkB64),
-          );
-          if (reencBundle.isEmpty) {
-            AppLogger.log('❌ PRE: transform failed');
+          if (!PqGroupKeys.isV3Tag(policyTag)) {
+            AppLogger.log('❌ followers post without a group-key tag: $policyTag');
             return null;
           }
-
-          // Decapsulate with this follower's key to recover K
-          final symmetricKey = await pre.decapsulateAndRecoverKey(reencBundle, mnemonic, policyTag: policyTag);
+          // The grant is the month's group key over ML-KEM; it opens the capsule.
+          final Uint8List? symmetricKey = await PqGroupKeys.openWithGrant(base64Decode(capsuleB64), rkB64, mnemonic, policyTag);
           if (symmetricKey == null || symmetricKey.isEmpty) {
             AppLogger.log('❌ PRE: decapsulation failed');
             return null;

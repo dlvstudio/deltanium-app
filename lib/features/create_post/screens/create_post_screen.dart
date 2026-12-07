@@ -16,9 +16,8 @@ import 'package:deltanium_app/services/app_logger.dart';
 import 'package:deltanium_app/services/wallet_service.dart';
 import 'package:deltanium_app/widgets/confirm_storage_cost_dialog.dart';
 import 'package:deltanium_app/l10n/app_lang.dart';
-import 'package:deltanium_app/services/pre_ffi.dart';
 import 'package:deltanium_app/features/create_post/post_publisher.dart';
-import 'package:deltanium_app/services/pre_keys.dart';
+import 'package:deltanium_app/services/pq_group_keys.dart';
 
 // import 'package:deltanium_app/services/user_discovery_service.dart';
 
@@ -54,17 +53,17 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   
   // Thêm enum và biến trạng thái
   // Web: followers posts need Umbral PRE (dart:ffi) — not available yet.
-  String _shareType = PreFfi.isSupported ? 'followers' : 'public';
+  String _shareType = 'followers';
   // Option 2 PRE-tag (native only). Web must not create followers posts for now.
   bool _followersUsePre = true;
   // TOKENOMICS_V2 §9: subscribers-only posts use the `subscribers:YYYY-MM` PRE tag.
   bool _subscribersOnly = false;
-  // PRE v2 (per-tag author keys, monthly tags): see PreKeys.
-  String get _preTag => _subscribersOnly ? PreKeys.subscribersTag() : PreKeys.followersTag();
+  // Followers posts: monthly group keys granted over ML-KEM (PqGroupKeys).
+  String get _preTag => _subscribersOnly ? PqGroupKeys.subscribersTag() : PqGroupKeys.followersTag();
   
   List<String> _followers = [];
   bool _isLoadingFollowers = false;
-  String _encryptedType = PreFfi.isSupported ? 'encrypted' : 'public';
+  String _encryptedType = 'encrypted';
   
   @override
   void initState() {
@@ -403,15 +402,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
 
   Future<void> _createPost() async {
     final userProfile = widget.userProfile;
-    if (_shareType == 'followers' && !PreFfi.isSupported) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(tr('post.followersWebOnly')),
-          backgroundColor: DeltaniumTheme.errorColor,
-        ),
-      );
-      return;
-    }
     if (_textController.text.trim().isEmpty && _selectedMedia.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(tr('post.empty')), backgroundColor: DeltaniumTheme.errorColor),
@@ -989,9 +979,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             Radio<String>(
               value: 'followers',
               groupValue: _shareType,
-              onChanged: !PreFfi.isSupported
-                  ? null
-                  : (val) async {
+              onChanged: (val) async {
                       setState(() {
                         _shareType = val!;
                         _isLoadingFollowers = true;
@@ -1011,9 +999,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             ),
             Text(
               tr('share.followers'),
-              style: TextStyle(
-                color: PreFfi.isSupported ? null : Colors.grey,
-              ),
             ),
             ]),
             Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1031,22 +1016,14 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             ]),
           ],
         ),
-        if (!PreFfi.isSupported)
-          Padding(
-            padding: const EdgeInsets.only(left: 8.0, top: 4, bottom: 4),
-            child: Text(
-              tr('share.followersWebNote'),
-              style: const TextStyle(color: Colors.orange, fontSize: 13),
-            ),
-          ),
-        if (_shareType == 'followers' && PreFfi.isSupported)
+        if (_shareType == 'followers')
           CheckboxListTile(
             dense: true,
             contentPadding: const EdgeInsets.only(left: 8),
             value: _subscribersOnly,
             onChanged: (v) => setState(() => _subscribersOnly = v ?? false),
             title: Text(tr('share.subscribersOnly')),
-            subtitle: Text(tr('share.subscribersOnlyNote', {'tag': PreKeys.subscribersTag()})),
+            subtitle: Text(tr('share.subscribersOnlyNote', {'tag': PqGroupKeys.subscribersTag()})),
           ),
         if (_shareType == 'followers' && _isLoadingFollowers)
           Padding(

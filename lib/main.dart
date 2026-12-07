@@ -7,6 +7,8 @@ import 'package:deltanium_app/data/mock/mock_data.dart';
 import 'package:deltanium_app/services/app_logger.dart';
 import 'package:deltanium_app/services/auth_service.dart';
 import 'package:deltanium_app/services/dltp/dltp.dart';
+import 'package:deltanium_app/services/dltp/node_proof.dart';
+import 'package:deltanium_app/services/social_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -43,6 +45,8 @@ Future<void> _main() async {
   final _ = SecureRandom('Fortuna');
 
   WidgetsFlutterBinding.ensureInitialized();
+  // A DLTP node that bound its ML-DSA key on chain must prove that key too (X-Node-PQ-Proof).
+  NodeProof.lookupDsa = (pk) async => (await SocialService.profile(pk))?.dsa;
   await AppLogger.init();
   await appLang.load();
 

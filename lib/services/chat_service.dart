@@ -1,3 +1,4 @@
+import 'package:deltanium_app/services/pq_dsa.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
@@ -46,6 +47,7 @@ class ChatService {
       'X-User-PubKey': CryptoService.normalizePublicKey(pubKey),
       'X-Timestamp': timestamp,
       'X-Signature': signature,
+      ...PqDsa.header(method, dataToSign, mnemonic),
     };
   }
 

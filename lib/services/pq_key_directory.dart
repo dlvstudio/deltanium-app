@@ -1,5 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:deltanium_app/config/network.dart';
 
 import 'package:deltanium_app/services/app_logger.dart';
 import 'package:deltanium_app/services/auth_service.dart';
@@ -96,20 +100,89 @@ class PqKeyDirectory {
     return p.kem == mine && p.dsa == myDsaKey;
   }
 
+  static final Set<String> _ensuring = {};
+  static Timer? _retry;
+  static int _retries = 0;
+
+  /// Leading zero bits of the free binding's proof of work; must match Central (PQ_FREE_BIND_WORK_BITS).
+  static const int bindWorkBits = 16;
+
+  /// The proof of work for a free first binding: a nonce such that SHA-256(prefix + nonce) starts with
+  /// [bindWorkBits] zero bits, prefix = scope("deltanium/pq-bind v1\n" + compressed key + "\n" + sha256hex(dsa)) + "\n".
+  /// About 65 000 hashes: well under a second natively, a few seconds on the web. Yields to keep the UI responsive.
+  static Future<String> bindWork(String publicKeyHex, String dsa, {int bits = bindWorkBits}) async {
+    final prefix = utf8.encode(
+        '${Network.scope('deltanium/pq-bind v1\n${_norm(publicKeyHex)}\n${sha256.convert(utf8.encode(dsa.trim()))}')}\n');
+    for (var n = 0;; n++) {
+      if (n % 4000 == 0 && n > 0) await Future<void>.delayed(Duration.zero);
+      final h = sha256.convert([...prefix, ...utf8.encode('$n')]).bytes;
+      var ok = true;
+      for (var i = 0; i < bits && ok; i++) {
+        ok = (h[i >> 3] & (0x80 >> (i & 7))) == 0;
+      }
+      if (ok) return '$n';
+    }
+  }
+
+  /// Makes sure the signed-in key has published its ML-KEM and ML-DSA keys; publishes them if not. The network
+  /// requires a bound ML-DSA key before a key can send D or social txs, and the first binding is free, so this runs
+  /// by itself after every sign-in (a new account included). Quiet: a failure is logged and retried next time.
+  static Future<bool> ensurePublished() async {
+    final auth = await AuthService().getCurrentAuthInfo();
+    final me = auth?['publicKey'];
+    if (me == null || !_ensuring.add(_norm(me))) return false;
+    var ok = false;
+    try {
+      final done = await isPublished();
+      if (done == true) return ok = true;
+      if (done == null) return false; // no Blocker answered; retried below
+      final r = await publish();
+      AppLogger.log('PqKeyDirectory: published ML-KEM/ML-DSA keys -> ${r.status} ${r.error ?? ''}');
+      return ok = r.ok;
+    } catch (e) {
+      AppLogger.log('PqKeyDirectory: publish failed: $e');
+      return false;
+    } finally {
+      _ensuring.remove(_norm(me));
+      _scheduleRetry(me, ok);
+    }
+  }
+
+  /// Until the keys are published, tries again every 5 minutes (up to an hour) while the same key is signed in:
+  /// a busy network or a used-up free-binding quota only delays it.
+  static void _scheduleRetry(String me, bool ok) {
+    _retry?.cancel();
+    if (ok || _retries >= 12) {
+      _retries = 0;
+      return;
+    }
+    _retries++;
+    _retry = Timer(const Duration(minutes: 5), () async {
+      final now = (await AuthService().getCurrentAuthInfo())?['publicKey'];
+      if (now != null && _norm(now) == _norm(me)) await ensurePublished();
+    });
+  }
+
   /// Publishes the signed-in key's ML-KEM and ML-DSA keys: a ProfileUpdate that repeats the current profile (a profile
-  /// update replaces every field) plus `kem` and `dsa`. Costs the network tx fee.
+  /// update replaces every field) plus `kem` and `dsa`. The first binding of a key is free; later ones cost the tx fee.
   static Future<WalletResult> publish() async {
     final auth = await AuthService().getCurrentAuthInfo();
     final me = auth?['publicKey'];
     if (me == null) return const WalletResult(false, 401, null, 'Not signed in');
     final p = await SocialService.profile(_norm(me));
     if (p == null) return const WalletResult(false, 503, null, 'Profile lookup failed');
-    final r = await SocialService.setProfile(name: p.name, bio: p.bio, avatar: p.avatar, birthDate: p.birthDate);
+    final dsa = await myDsa();
+    // The first binding is free with a small proof of work; once bound, the work is not needed (the tx fee is paid).
+    final work = dsa == null || p.dsa == dsa ? null : await bindWork(me, dsa);
+    final r = await SocialService.setProfile(name: p.name, bio: p.bio, avatar: p.avatar, birthDate: p.birthDate, bindWork: work);
     if (r.ok) _cache.remove(_norm(me));
     return r;
   }
 
   static void clear() {
+    _retry?.cancel();
+    _retry = null;
+    _retries = 0;
     _cache.clear();
     PqKem.clear();
     PqDsa.clear();

@@ -434,6 +434,7 @@ class PostService {
           'X-User-PubKey': normalizedPubKey,
           'X-Timestamp': signature['timestamp']!,
           'X-Signature': signature['signature']!,
+          if (signature['pqSignature'] != null) 'X-PQ-Signature': signature['pqSignature']!,
         },
         body: body,
       );

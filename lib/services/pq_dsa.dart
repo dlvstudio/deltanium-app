@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:bip39/bip39.dart' as bip39;
 import 'package:crypto/crypto.dart';
+import 'package:deltanium_app/config/network.dart';
 import 'package:deltanium_app/services/pq_kem.dart' show hkdfSha256;
 import 'package:pqcrypto/pqcrypto.dart' show DilithiumParams, MlDsa;
 
@@ -63,6 +64,19 @@ class PqDsa {
       return MlDsa.verify(pk, Uint8List.fromList(utf8.encode(scopedMessage)), base64Decode(signatureBase64), params, ctx: context);
     } catch (_) {
       return false;
+    }
+  }
+
+  /// The `X-PQ-Signature` header for a request that changes something (not GET/HEAD), over the same unscoped text
+  /// as its ECDSA `X-Signature`; empty for reads or when signing fails. Central and the Stores need it once the key
+  /// has bound its ML-DSA key.
+  static Map<String, String> header(String method, String dataToSign, String mnemonic) {
+    final m = method.toUpperCase();
+    if (m == 'GET' || m == 'HEAD') return const {};
+    try {
+      return {'X-PQ-Signature': sign(Network.scope(dataToSign), mnemonic)};
+    } catch (_) {
+      return const {};
     }
   }
 

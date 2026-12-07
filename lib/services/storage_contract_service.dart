@@ -52,6 +52,7 @@ class StorageContractService {
           'X-User-PubKey': normalizedPubKey,
           'X-Timestamp': signature['timestamp']!,
           'X-Signature': signature['signature']!,
+          if (signature['pqSignature'] != null) 'X-PQ-Signature': signature['pqSignature']!,
         },
         body: jsonEncode(request),
       );
@@ -110,6 +111,8 @@ class StorageContractService {
     int signingVersion = defaultSigningVersion,
     /// Central's signature over the hash (fee right and paid): a Store signs a monthly contract only with it.
     String? centralSignature,
+    /// Its ML-DSA half (quantum-safe), over the same hash.
+    String? centralPqSignature,
   }) async {
     try {
       if (signingVersion == 2) {
@@ -122,6 +125,7 @@ class StorageContractService {
           'appSignature': appSignature,
           'signingVersion': 2,
           if (centralSignature != null) 'centralSignature': centralSignature,
+          if (centralPqSignature != null) 'centralPqSignature': centralPqSignature,
         };
         return _sendSignRequest(contract, request, (data) {
           contract.contractHash = data['contractHash'] as String? ?? data['hash'] as String? ?? contractHash;
@@ -178,6 +182,7 @@ class StorageContractService {
         'X-User-PubKey': normalizedPubKey,
         'X-Timestamp': signature['timestamp']!,
         'X-Signature': signature['signature']!,
+        if (signature['pqSignature'] != null) 'X-PQ-Signature': signature['pqSignature']!,
       },
       body: jsonEncode(request),
     );
@@ -205,6 +210,7 @@ class StorageContractService {
           'X-User-PubKey': normalizedPubKey,
           'X-Timestamp': signature['timestamp']!,
           'X-Signature': signature['signature']!,
+          if (signature['pqSignature'] != null) 'X-PQ-Signature': signature['pqSignature']!,
         },
       );
 
@@ -232,6 +238,7 @@ class StorageContractService {
           'X-User-PubKey': _signer.getPublicKeyBase64(),
           'X-Timestamp': signature['timestamp']!,
           'X-Signature': signature['signature']!,
+          if (signature['pqSignature'] != null) 'X-PQ-Signature': signature['pqSignature']!,
         },
         body: body,
       );
@@ -255,6 +262,7 @@ class StorageContractService {
           'X-User-PubKey': _signer.getPublicKeyBase64(),
           'X-Timestamp': signature['timestamp']!,
           'X-Signature': signature['signature']!,
+          if (signature['pqSignature'] != null) 'X-PQ-Signature': signature['pqSignature']!,
         },
       ).timeout(const Duration(seconds: 15));
       if (response.statusCode != 200) return null;
@@ -288,6 +296,7 @@ class StorageContractService {
           'X-User-PubKey': normalizedPubKey,
           'X-Timestamp': signature['timestamp']!,
           'X-Signature': signature['signature']!,
+          if (signature['pqSignature'] != null) 'X-PQ-Signature': signature['pqSignature']!,
         },
         body: body,
       );
@@ -316,6 +325,7 @@ class StorageContractService {
           'X-User-PubKey': normalizedPubKey,
           'X-Timestamp': signature['timestamp']!,
           'X-Signature': signature['signature']!,
+          if (signature['pqSignature'] != null) 'X-PQ-Signature': signature['pqSignature']!,
         },
       );
 
@@ -378,6 +388,7 @@ class StorageContractService {
           'X-User-PubKey': normalizedPubKey,
           'X-Timestamp': signature['timestamp']!,
           'X-Signature': signature['signature']!,
+          if (signature['pqSignature'] != null) 'X-PQ-Signature': signature['pqSignature']!,
         },
         body: body,
       );
@@ -407,6 +418,7 @@ class StorageContractService {
           'X-User-PubKey': normalizedPubKey,
           'X-Timestamp': signature['timestamp']!,
           'X-Signature': signature['signature']!,
+          if (signature['pqSignature'] != null) 'X-PQ-Signature': signature['pqSignature']!,
           'X-Contract-Id': contractId,
           'X-File-Id': fileId,
           'X-Block-Id': blockId,

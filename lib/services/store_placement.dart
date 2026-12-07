@@ -1,3 +1,4 @@
+import 'package:deltanium_app/services/pq_dsa.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -173,6 +174,7 @@ class StorePlacement {
         'X-User-PubKey': signer.getPublicKeyBase64(),
         'X-Timestamp': sig['timestamp']!,
         'X-Signature': sig['signature']!,
+        if (sig['pqSignature'] != null) 'X-PQ-Signature': sig['pqSignature']!,
       },
       body: body,
     );
@@ -199,9 +201,12 @@ class StorePlacement {
     final pay = await WalletService.payStores(fileId: fileId, sizeBytes: sizeBytes, contracts: contracts);
     if (pay.status == 402) throw StoragePaymentRefused('Not enough D to store this: ${pay.error}');
     if (!pay.ok) throw Exception('Central did not take the storage payment (${pay.status}): ${pay.error}');
-    final centralSigs = <String, String>{
-      for (final s in (pay.map?['stores'] as List? ?? const []))
-        '${(s as Map)['contractId']}': '${s['centralSignature']}',
+    final stores = (pay.map?['stores'] as List? ?? const []).cast<Map>();
+    final centralSigs = <String, String>{for (final s in stores) '${s['contractId']}': '${s['centralSignature']}'};
+    // Its ML-DSA half (quantum-safe): Stores need it from PQ_SYSTEM_REQUIRED_SINCE.
+    final centralPqSigs = <String, String>{
+      for (final s in stores)
+        if (s['centralPqSignature'] is String) '${s['contractId']}': s['centralPqSignature'] as String,
     };
     final signer = RequestSigner(publicKey: publicKey, mnemonic: mnemonic);
     for (final node in nodes) {
@@ -209,7 +214,10 @@ class StorePlacement {
       final c = contracts[id]!;
       final service = StorageContractService(storeBaseUrl: _endpoint(node), signer: signer);
       final signed = await service.approveAndSignContract(
-          contract: c, appPrivateKey: mnemonic, centralSignature: centralSigs[c.contractId]);
+          contract: c,
+          appPrivateKey: mnemonic,
+          centralSignature: centralSigs[c.contractId],
+          centralPqSignature: centralPqSigs[c.contractId]);
       if (signed == null || signed.status.toLowerCase() != 'active') {
         throw Exception('Store ${_endpoint(node)} did not sign contract ${c.contractId}');
       }
@@ -272,6 +280,7 @@ class StorePlacement {
         'X-User-PubKey': CryptoService.normalizePublicKey(publicKey),
         'X-Timestamp': timestamp,
         'X-Signature': signature,
+        ...PqDsa.header('POST', 'POST$path$timestamp$bodyHash', mnemonic),
         ...headers,
       })
       ..bodyBytes = body;

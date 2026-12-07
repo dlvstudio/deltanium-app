@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:deltanium_app/config/network.dart';
 import 'package:pointycastle/export.dart';
+import 'package:pqcrypto/pqcrypto.dart' show DilithiumParams, MlDsa;
 
 /// Node identity on a DLTP connection to an IP address (no domain, so no CA certificate).
 ///
@@ -40,6 +41,49 @@ class NodeProof {
       return signer.verifySignature(msg, sig);
     } catch (_) {
       return false;
+    }
+  }
+
+  /// FIPS 204 context of system signatures (nodes, Central): not the users' request context.
+  static final Uint8List systemContext = Uint8List.fromList(ascii.encode('deltanium/system v1'));
+
+  /// The proof's ML-DSA-87 half (X-Node-PQ-Proof): [dsaBase64]'s signature over the same text, system context. A node
+  /// that bound its ML-DSA key on chain (profile `dsa`) always sends it: a node without it is refused.
+  static bool verifyPq({required String dsaBase64, required String? pqProofBase64, required List<int> certificateDer}) {
+    if (pqProofBase64 == null || pqProofBase64.isEmpty) return false;
+    try {
+      return MlDsa.verify(base64Decode(dsaBase64), Uint8List.fromList(utf8.encode(message(certHash(certificateDer)))),
+          base64Decode(pqProofBase64), DilithiumParams.mlDsa87, ctx: systemContext);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Where a node's bound ML-DSA key is looked up (its chain profile); set by the app at start-up.
+  static Future<String?> Function(String nodePublicKey)? lookupDsa;
+  static final Map<String, (String?, DateTime)> _dsa = {};
+  static int _looking = 0;
+
+  /// Forgets the looked-up keys (tests).
+  static void forgetDsa() => _dsa.clear();
+
+  /// The node's bound ML-DSA key, or null (not bound, or not known: then the ECDSA proof alone applies). Cached for 10
+  /// minutes (a bound key never changes: kept). A lookup that itself opens a DLTP connection does not look up again.
+  static Future<String?> boundDsa(String nodePublicKey) async {
+    final k = nodePublicKey.trim().toLowerCase();
+    final hit = _dsa[k];
+    if (hit != null && (hit.$1 != null || DateTime.now().difference(hit.$2) < const Duration(minutes: 10))) return hit.$1;
+    final lookup = lookupDsa;
+    if (lookup == null || _looking > 0) return hit?.$1;
+    _looking++;
+    try {
+      final dsa = await lookup(nodePublicKey).timeout(const Duration(seconds: 10));
+      _dsa[k] = (dsa, DateTime.now());
+      return dsa;
+    } catch (_) {
+      return hit?.$1;
+    } finally {
+      _looking--;
     }
   }
 

@@ -5,8 +5,8 @@ import 'package:deltanium_app/config/constants.dart';
 import 'package:deltanium_app/features/file_manager/file_upload_service.dart';
 import 'package:deltanium_app/services/app_logger.dart';
 import 'package:deltanium_app/services/post_service.dart';
-import 'package:deltanium_app/services/pre_service.dart';
-import 'package:deltanium_app/services/pre_keys.dart';
+import 'package:deltanium_app/services/pq_group_keys.dart';
+import 'package:deltanium_app/services/rekey_sync_service.dart';
 import 'package:deltanium_app/services/wallet_service.dart';
 import 'package:deltanium_app/services/store_placement.dart';
 import 'package:deltanium_app/l10n/app_lang.dart';
@@ -23,8 +23,8 @@ class PostMediaInput {
   int get size => bytes.length;
 }
 
-/// What to publish. [preTag] is set for a followers post that uses Umbral PRE (the post is encrypted
-/// once under the tag and followers get re-encryption keys); [rekeyFor] lists who receives them.
+/// What to publish. [preTag] is set for a followers post (the post is sealed once under the tag's group key and
+/// followers get that key over ML-KEM, see PqGroupKeys); [rekeyFor] lists who receives it.
 class PostPublishRequest {
   final String text;
   final List<PostMediaInput> media;
@@ -75,7 +75,7 @@ class PostPublishCancelled implements Exception {
 
 /// Publishes a post the way the create-post screen does: pick Store nodes, upload attached files
 /// (N-of-M replicas), build the post, agree and sign the storage contract, pay, upload the post's
-/// metadata and blocks, then hand out PRE re-encryption keys for followers posts.
+/// metadata and blocks, then grant the month's group key to followers for followers posts.
 /// The screen only adds UI (progress, the fee dialog, messages); tests drive this class directly.
 class PostPublisher {
   final String publicKey;
@@ -126,7 +126,7 @@ class PostPublisher {
           shareType: r.shareType,
           policyTag: r.preTag,
           capsuleFor: r.preTag != null ? 'tag' : null,
-          policyScheme: r.preTag != null ? PreKeys.schemeFor(r.preTag!) : null,
+          policyScheme: r.preTag != null ? PqGroupKeys.scheme : null,
         );
         media.add((input: m, enc: enc));
       } catch (e) {
@@ -179,7 +179,7 @@ class PostPublisher {
       tags: r.tags,
       policyTag: policyTag,
       capsuleFor: policyTag != null ? 'tag' : null,
-      policyScheme: policyTag != null ? PreKeys.schemeFor(policyTag) : null,
+      policyScheme: policyTag != null ? PqGroupKeys.scheme : null,
       onProgress: onProgress,
     );
     final postEntries = [
@@ -250,21 +250,20 @@ class PostPublisher {
     if (chainPending) onWarning?.call(tr('pub.chainPending'));
     AppLogger.log('PostPublisher: post $postFileId stored on ${placed.nodes.length} Store(s)');
 
-    // 5. Followers post with PRE: re-encryption keys for the current followers (and the author).
+    // 5. Followers post: this month's group key for the current followers (and the author), over ML-KEM.
     var rekeys = <String, bool>{};
     if (policyTag != null && r.rekeyFor.isNotEmpty) {
       try {
         _progress(tr('pub.rekeys'));
-        rekeys = await PreService().generateAndUploadRekeys(
-          apiBaseUrl: apiBaseUrl,
-          authorPubKey: publicKey,
+        rekeys = await RekeySyncService.grantTag(
           mnemonic: mnemonic,
-          followerPubKeys: r.rekeyFor,
-          tag: policyTag,
+          userPublicKey: publicKey,
+          followers: r.rekeyFor,
+          policyTag: policyTag,
         );
-        AppLogger.log('PRE rekeys uploaded: ${rekeys.values.where((v) => v).length}/${rekeys.length}');
+        AppLogger.log('Group key grants uploaded: ${rekeys.values.where((v) => v).length}/${rekeys.length}');
       } catch (e) {
-        AppLogger.log('PRE rekeys upload error: $e');
+        AppLogger.log('Group key grants upload error: $e');
       }
     }
 

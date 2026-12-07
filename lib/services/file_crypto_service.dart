@@ -1,3 +1,4 @@
+import 'package:deltanium_app/services/pq_dsa.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:math' as math;
@@ -5,12 +6,9 @@ import 'package:crypto/crypto.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
 import 'package:deltanium_app/services/ecies_service.dart';
 import 'package:deltanium_app/services/pq_key_directory.dart';
-import 'package:deltanium_app/services/pre_ffi.dart';
-import 'package:deltanium_app/services/pre_keys.dart';
+import 'package:deltanium_app/services/pq_group_keys.dart';
 import 'package:deltanium_app/config/constants.dart';
 import 'package:http/http.dart' as http;
-import 'package:bip39/bip39.dart' as bip39;
-import 'package:deltanium_app/services/pre_ffi.dart';
 import 'package:flutter/foundation.dart';
 import 'package:webcrypto/webcrypto.dart';
 import 'package:deltanium_app/services/app_logger.dart';
@@ -408,16 +406,6 @@ class _CacheEntry<T> {
 class FileCryptoService {
   static const int DEFAULT_BLOCK_SIZE = 4 * 1024 * 1024; // 4MB default chunk size
 
-  /// Hex to bytes helper
-  static Uint8List _hexToBytes(String hex) {
-    final s = hex.trim();
-    final len = s.length;
-    final out = Uint8List(len ~/ 2);
-    for (int i = 0; i < len; i += 2) {
-      out[i >> 1] = int.parse(s.substring(i, i + 2), radix: 16);
-    }
-    return out;
-  }
 
   /// Encrypts and splits a file into blocks
   /// Returns a map with file metadata and encrypted blocks
@@ -647,19 +635,13 @@ class FileCryptoService {
     // Tạo metadata entry và block 0 riêng cho từng user
     final bool isPreTag = (capsuleFor != null && capsuleFor == 'tag' && policyTag != null);
     
-    // 🆕 PRE: Generate BOTH ECIES (for author) and PRE capsule (for followers)
+    // Followers posts: ECIES for the author, and the content key sealed under the month's group key for followers.
     Uint8List? preCapsuleForFollowers;
-    if (isPreTag) {
-      final pre = PreFfi.instance();
-      // PRE v2 tags use a per-tag author key (PreKeys); v1 tags the wallet key.
-      final pkAuthorBytes = PreKeys.isV2Tag(policyTag!) ? PreKeys.authorPublic(mnemonic, policyTag) : _hexToBytes(ownerPublicKey);
-      AppLogger.log('🔐 PRE: Generating capsule with pkAuthor (${pkAuthorBytes.length} bytes), tag: $policyTag');
-      preCapsuleForFollowers = pre.encapsulateWithTag(
-        pkAuthor: pkAuthorBytes,
-        tag: policyTag!,
-        key: symmetricKey,
-      );
-      AppLogger.log('✅ PRE: Generated capsule for followers (${preCapsuleForFollowers.length} bytes)');
+    if (isPreTag && PqGroupKeys.isV3Tag(policyTag)) {
+      // Q3 (CPQ3): the content key sealed under this month's group key; followers get the group key over ML-KEM.
+      preCapsuleForFollowers = await PqGroupKeys.seal(symmetricKey, PqGroupKeys.groupKey(mnemonic, policyTag!), policyTag);
+    } else if (isPreTag) {
+      throw Exception('Followers posts use group keys (followers-v3 / subscribers-v3 tags) only');
     }
     
     for (final userPubKey in allUsersWithAccess) {
@@ -789,38 +771,17 @@ class FileCryptoService {
     final isPre = (capsuleFor == 'tag' && policyTag != null && policyTag.isNotEmpty);
     final isAuthor = ownerPubKey != null && ownerPubKey.toLowerCase() == userPublicKey.toLowerCase();
 
-    if (isPre && !isAuthor && encapsulatedForRecipientB64 != null && encapsulatedForRecipientB64.isNotEmpty) {
-      AppLogger.log('FileCryptoService: PRE follower flow for metadata decryption');
-      final capsuleForAuthor = base64Decode(encapsulatedForRecipientB64);
-      final rkB64 = await _fetchRekeyFromCentral(
+    if (isPre && !isAuthor && encapsulatedForRecipientB64 != null && encapsulatedForRecipientB64.isNotEmpty &&
+        PqGroupKeys.isV3Tag(policyTag)) {
+      // Q3 (CPQ3): the follower's ML-KEM grant gives the month's group key, which opens the post's capsule.
+      final grant = await _fetchRekeyFromCentral(
         followerPubKey: userPublicKey,
         followingPubKey: ownerPubKey!,
         policyTag: policyTag!,
         mnemonic: mnemonic,
       );
-      if (rkB64 == null) {
-        throw Exception('Rekey not available yet');
-      }
-      final rk = base64Decode(rkB64);
-      final pre = PreFfi.instance();
-      final capsuleForFollower = pre.reencrypt(
-        encapsulatedForAuthor: capsuleForAuthor,
-        rekey: rk,
-      );
-      if (capsuleForFollower.isEmpty) {
-        throw Exception('PRE re-encryption failed for metadata');
-      }
-      final seed = bip39.mnemonicToSeed(mnemonic);
-      final skFollower = sha256.convert(seed).bytes;
-      final keyBytes = pre.decapsulateForRecipient(
-        encapsulatedForRecipient: capsuleForFollower,
-        skRecipient: Uint8List.fromList(skFollower),
-        tag: policyTag,
-      );
-      if (keyBytes.isEmpty) {
-        throw Exception('PRE decapsulation failed for metadata');
-      }
-      symmetricKey = keyBytes;
+      if (grant == null) throw Exception('Rekey not available yet');
+      symmetricKey = await PqGroupKeys.openWithGrant(base64Decode(encapsulatedForRecipientB64), grant, mnemonic, policyTag);
     } else {
       // ECIES path
       final encryptedKeyString = storeMetadata['encryptedKey'] as String?;
@@ -1046,42 +1007,18 @@ class FileCryptoService {
     final isPre = (capsuleFor == 'tag' && policyTag != null && policyTag.isNotEmpty);
     final isAuthor = ownerPubKey != null && ownerPubKey.toLowerCase() == userPublicKey.toLowerCase();
 
-    if (isPre && !isAuthor && encapsulatedForRecipientB64 != null && encapsulatedForRecipientB64.isNotEmpty) {
-      // PRE follower path
-      AppLogger.log('FileCryptoService: PRE follower flow for file decryption');
-      final capsuleForAuthor = base64Decode(encapsulatedForRecipientB64);
-      
+    if (isPre && !isAuthor && encapsulatedForRecipientB64 != null && encapsulatedForRecipientB64.isNotEmpty &&
+        PqGroupKeys.isV3Tag(policyTag)) {
+      // Q3 (CPQ3) follower path: ML-KEM grant -> group key -> content key.
       onProgress?.call('Fetching rekey...');
-      final rkB64 = await _fetchRekeyFromCentral(
+      final grant = await _fetchRekeyFromCentral(
         followerPubKey: userPublicKey,
         followingPubKey: ownerPubKey!,
         policyTag: policyTag!,
         mnemonic: mnemonic,
       );
-      if (rkB64 == null) {
-        throw Exception('Rekey not available yet');
-      }
-      final rk = base64Decode(rkB64);
-      final pre = PreFfi.instance();
-      final capsuleForFollower = pre.reencrypt(
-        encapsulatedForAuthor: capsuleForAuthor,
-        rekey: rk,
-      );
-      if (capsuleForFollower.isEmpty) {
-        throw Exception('PRE re-encryption failed');
-      }
-      // Derive follower secret key
-      final seed = bip39.mnemonicToSeed(mnemonic);
-      final skFollower = sha256.convert(seed).bytes;
-      final keyBytes = pre.decapsulateForRecipient(
-        encapsulatedForRecipient: capsuleForFollower,
-        skRecipient: Uint8List.fromList(skFollower),
-        tag: policyTag,
-      );
-      if (keyBytes.isEmpty) {
-        throw Exception('PRE decapsulation failed');
-      }
-      symmetricKey = keyBytes;
+      if (grant == null) throw Exception('Rekey not available yet');
+      symmetricKey = await PqGroupKeys.openWithGrant(base64Decode(encapsulatedForRecipientB64), grant, mnemonic, policyTag);
     } else {
       // ECIES path (author or non-PRE)
       final encryptedKeyString = fileMetadata['encryptedKey'] as String?;
@@ -1174,8 +1111,8 @@ class FileCryptoService {
     return result;
   }
 
-  /// The re-encryption key Central holds for [followerPubKey] reading [followingPubKey]'s posts under [policyTag]
-  /// (proof of possession signed with the follower's key), or null when there is none for them.
+  /// The grant Central holds for [followerPubKey] reading [followingPubKey]'s posts under [policyTag] (the request is
+  /// signed with the follower's key), or null when there is none for them.
   static Future<String?> fetchRekeyFromCentral({
     required String followerPubKey,
     required String followingPubKey,
@@ -1184,23 +1121,20 @@ class FileCryptoService {
   }) =>
       _fetchRekeyFromCentral(followerPubKey: followerPubKey, followingPubKey: followingPubKey, policyTag: policyTag, mnemonic: mnemonic);
 
+  /// Tests: answers in place of Central (follower, author, tag).
+  @visibleForTesting
+  static Future<String?> Function(String follower, String author, String tag)? rekeySourceForTests;
+
   static Future<String?> _fetchRekeyFromCentral({
     required String followerPubKey,
     required String followingPubKey,
     required String policyTag,
     required String mnemonic,
   }) async {
+    final forTests = rekeySourceForTests;
+    if (forTests != null) return forTests(followerPubKey, followingPubKey, policyTag);
     try {
-      // 1) Get PoP nonce
-      final nonceResp = await http.get(Uri.parse('${AppConstants.apiBaseUrl}/policy/nonce?userPubKey=$followerPubKey'));
-      if (nonceResp.statusCode != 200) return null;
-      final nonce = (json.decode(nonceResp.body) as Map<String, dynamic>)['nonce'] as String?;
-      if (nonce == null || nonce.isEmpty) return null;
-
-      // 2) Sign nonce with follower's key
-      final popSignature = await CryptoService.sign(nonce, mnemonic);
-
-      // 3) Request rekey (mode=client)
+      // The request is signed (ECDSA and ML-DSA): Central gives the grant only to the follower who signs.
       final method = 'POST';
       final pathForUrl = '/policy/fetch-rekey';
       final pathForSign = '/api/policy/fetch-rekey';
@@ -1209,11 +1143,6 @@ class FileCryptoService {
         'followerPubKey': followerPubKey,
         'followingPubKey': followingPubKey,
         'tag': policyTag,
-        'mode': 'client',
-        'proof': {
-          'nonce': nonce,
-          'signature': popSignature,
-        }
       });
       final bodyBytes = utf8.encode(bodyJson);
       final bodyHashHex = sha256.convert(bodyBytes).bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
@@ -1226,6 +1155,7 @@ class FileCryptoService {
           'X-User-PubKey': followerPubKey,
           'X-Timestamp': ts,
           'X-Signature': sig,
+          ...PqDsa.header(method, '$method$pathForSign$ts$bodyHashHex', mnemonic),
         },
         body: bodyJson,
       );

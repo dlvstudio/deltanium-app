@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:deltanium_app/services/app_logger.dart';
+import 'package:deltanium_app/services/pq_dsa.dart';
 
 
 class RequestSigner {
@@ -39,6 +40,8 @@ class RequestSigner {
     return {
       'timestamp': timestamp,
       'signature': signature,
+      // ML-DSA half for requests that change something (see PqDsa.header).
+      ...PqDsa.header(method, message, mnemonic).map((_, v) => MapEntry('pqSignature', v)),
     };
   }
 

@@ -1,3 +1,4 @@
+import 'package:deltanium_app/services/pq_dsa.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -422,6 +423,7 @@ class WebRTCService {
       'X-User-PubKey': CryptoService.normalizePublicKey(_myPubKey),
       'X-Timestamp': timestamp,
       'X-Signature': signature,
+      ...PqDsa.header(method, dataToSign, _myMnemonic),
     };
   }
 

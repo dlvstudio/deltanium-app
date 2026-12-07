@@ -1,3 +1,4 @@
+import 'package:deltanium_app/services/pq_dsa.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:deltanium_app/services/app_logger.dart';
@@ -202,6 +203,7 @@ class ReactionService {
               'X-User-PubKey': CryptoService.normalizePublicKey(userPublicKey),
               'X-Timestamp': timestamp,
               'X-Signature': signature,
+              ...PqDsa.header('DELETE', 'DELETE$path$timestamp', userMnemonic),
             },
           );
           if (resp.statusCode != 200) continue;

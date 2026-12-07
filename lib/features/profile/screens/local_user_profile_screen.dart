@@ -8,6 +8,8 @@ import 'package:deltanium_app/l10n/app_lang.dart';
 import 'package:deltanium_app/models/user_profile.dart';
 import 'package:deltanium_app/services/auth_service.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
+import 'package:deltanium_app/services/key_rotation_service.dart';
+import 'package:bip39/bip39.dart' as bip39;
 import 'package:deltanium_app/services/pq_key_directory.dart';
 import 'package:deltanium_app/services/user_service.dart';
 import 'package:deltanium_app/services/wallet_service.dart';
@@ -58,13 +60,12 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
 
   Future<void> _showPqDialog() async {
     final on = _pqPublished == true;
-    final fee = on ? 0 : await WalletService.txFee();
     if (!mounted) return;
     final publish = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('pq.title')),
-        content: Text(on ? tr('pq.onBody') : tr('pq.offBody', {'fee': DFormat.d(fee)})),
+        content: Text(on ? tr('pq.onBody') : tr('pq.offBody')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr(on ? 'common.close' : 'common.cancel'))),
           if (!on) FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('pq.publish'))),
@@ -81,6 +82,82 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
     });
     _toast(r.ok ? tr('pq.done') : tr('pq.failed', {'e': '${r.map?['error'] ?? r.error ?? r.status}'}));
     if (r.ok) _loadWallet();
+  }
+
+  /// Q5: move this account to a new key (new recovery phrase). Explained first, then the new phrase is shown and must
+  /// be confirmed as written down, then the rotation runs with progress.
+  Future<void> _showRotateDialog() async {
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('rotate.title')),
+        content: SingleChildScrollView(child: Text(tr('rotate.body'))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('common.cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('rotate.continue'))),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
+    final phrase = bip39.generateMnemonic();
+    var written = false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text(tr('rotate.newPhrase')),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr('rotate.newPhraseNote')),
+            const SizedBox(height: 12),
+            SelectableText(phrase, style: GoogleFonts.jetBrainsMono(fontSize: 14, height: 1.5)),
+            TextButton.icon(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: phrase));
+                _toast(tr('register.phraseCopied'));
+              },
+              icon: const Icon(Icons.copy_rounded, size: 16),
+              label: Text(tr('register.copyPhrase')),
+            ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: written,
+              onChanged: (v) => setD(() => written = v == true),
+              title: Text(tr('rotate.written')),
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('common.cancel'))),
+            FilledButton(onPressed: written ? () => Navigator.pop(ctx, true) : null, child: Text(tr('rotate.start'))),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final progress = ValueNotifier<RotationStep>(RotationStep.checking);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        content: ValueListenableBuilder<RotationStep>(
+          valueListenable: progress,
+          builder: (_, s, __) => Row(children: [
+            const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+            const SizedBox(width: 16),
+            Expanded(child: Text(tr('rotate.step.${s.name}'))),
+          ]),
+        ),
+      ),
+    );
+    final error = await KeyRotationService.rotate(phrase, onStep: (s) => progress.value = s);
+    if (!mounted) return;
+    Navigator.of(context, rootNavigator: true).pop();
+    if (error != null) {
+      _toast(tr('rotate.failed', {'e': error}));
+      return;
+    }
+    _toast(tr('rotate.done'));
+    context.go(AppRoutes.home);
   }
 
   Future<void> _loadWallet() async {
@@ -1105,6 +1182,12 @@ class _LocalUserProfileScreenState extends State<LocalUserProfileScreen> {
                         ? tr('pq.checking')
                         : tr(_pqPublished! ? 'pq.on' : 'pq.off'),
                     onTap: _showPqDialog,
+                  ),
+                  _settingsTile(
+                    icon: Icons.key_rounded,
+                    title: tr('rotate.title'),
+                    value: tr('rotate.sub'),
+                    onTap: _showRotateDialog,
                   ),
                 ]),
                 const SizedBox(height: 28),

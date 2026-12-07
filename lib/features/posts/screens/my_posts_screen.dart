@@ -3,18 +3,15 @@ import 'package:deltanium_app/config/theme.dart';
 import 'package:deltanium_app/services/auth_service.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
 import 'package:deltanium_app/services/file_crypto_service.dart';
-import 'package:http/http.dart' as http;
 import 'package:deltanium_app/services/egress_receipt_service.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:math' as math;
-import 'package:crypto/crypto.dart';
-import 'package:bip39/bip39.dart' as bip39;
 import 'package:deltanium_app/features/feed/widgets/related_files_widget.dart';
 import 'package:deltanium_app/features/posts/widgets/optimized_post_list.dart';
 import 'package:deltanium_app/config/constants.dart';
 import 'package:deltanium_app/services/app_logger.dart';
-import 'package:deltanium_app/services/pre_ffi.dart';
+import 'package:deltanium_app/services/pq_group_keys.dart';
 import 'package:deltanium_app/services/store_node_directory.dart';
 import 'package:deltanium_app/utils/server_time.dart';
 import 'package:deltanium_app/l10n/app_lang.dart';
@@ -142,75 +139,16 @@ class MyPostsScreen extends StatefulWidget {
   @override
   _MyPostsScreenState createState() => _MyPostsScreenState();
 
-  // Helper: Fetch rekey from Central API (mode=client)
+  // The follower's grant for [policyTag] from Central (signed request).
   static Future<String?> _fetchRekeyFromCentral(
     String apiBaseUrl,
     String followerPubKey,
     String followingPubKey,
     String policyTag,
     String mnemonic,
-  ) async {
-    try {
-      // 1) Get PoP nonce
-      final nonceResp = await BlockHttp.get(Uri.parse('$apiBaseUrl/policy/nonce?userPubKey=$followerPubKey'));
-      if (nonceResp.statusCode != 200) return null;
-      final nonce = (json.decode(nonceResp.body) as Map<String, dynamic>)['nonce'] as String?;
-      if (nonce == null || nonce.isEmpty) return null;
-
-      // 2) Sign nonce with follower's key
-      final popSignature = await CryptoService.sign(nonce, mnemonic);
-
-      // 3) Request rekey (mode=client) with signed headers
-      final method = 'POST';
-      final pathForUrl = '/policy/fetch-rekey';
-      final pathForSign = '/api/policy/fetch-rekey';
-      final ts = (DateTime.now().millisecondsSinceEpoch / 1000).floor().toString();
-      final bodyJson = json.encode({
-        'followerPubKey': followerPubKey,
-        'followingPubKey': followingPubKey,
-        'tag': policyTag,
-        'mode': 'client', // ← Client mode: get rekey, not transform token
-        'proof': {
-          'nonce': nonce,
-          'signature': popSignature,
-        }
-      });
-      // Calculate SHA256 hex hash of body for signature
-      final bodyBytes = utf8.encode(bodyJson);
-      final bodyHashHex = sha256.convert(bodyBytes).bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-      final sig = await CryptoService.sign('$method$pathForSign$ts$bodyHashHex', mnemonic);
-
-      final resp = await http.post(
-        Uri.parse('$apiBaseUrl$pathForUrl'),
-        headers: {
-          'Content-Type': 'application/json',
-          'X-User-PubKey': CryptoService.normalizePublicKey(followerPubKey),
-          'X-Timestamp': ts,
-          'X-Signature': sig,
-        },
-        body: bodyJson,
-      );
-      
-      if (resp.statusCode == 404) {
-        // Rekey not found - author hasn't generated it yet
-        AppLogger.log('⏳ Central API: Rekey not available (404) - waiting for author to generate it');
-        final body = json.decode(resp.body) as Map<String, dynamic>;
-        AppLogger.log('   Message: ${body['message'] ?? 'Rekey not generated yet'}');
-        return null;
-      }
-      
-      if (resp.statusCode != 200) {
-        AppLogger.log('❌ Central API returned ${resp.statusCode}: ${resp.body}');
-        return null;
-      }
-      
-      final data = json.decode(resp.body) as Map<String, dynamic>;
-      return data['rekey'] as String?;
-    } catch (e) {
-      AppLogger.log('❌ Error fetching rekey: $e');
-      return null;
-    }
-  }
+  ) =>
+      FileCryptoService.fetchRekeyFromCentral(
+          followerPubKey: followerPubKey, followingPubKey: followingPubKey, policyTag: policyTag, mnemonic: mnemonic);
 
   // Static helper để dùng chung giải mã post cho các nơi khác (ví dụ Following Posts)
   static Future<PostMetadata?> tryDecryptPostStatic(
@@ -302,46 +240,14 @@ class MyPostsScreen extends StatefulWidget {
                 return null;
               }
               
-              final rk = base64.decode(rkBase64);
-              AppLogger.log('✅ PRE: Got rekey (${rk.length} bytes)');
-              
-              // Step 2: Client-side transform: capsuleForB = reencrypt(capsuleForA, rk)
-              AppLogger.log('🔄 PRE: Client-side re-encryption (capsule transform)...');
-              final capsuleForAuthor = base64.decode(post.encapsulatedForRecipient!);
-              AppLogger.log('   Capsule for author size: ${capsuleForAuthor.length} bytes');
-              
-              final pre = PreFfi.instance();
-              final capsuleForFollower = pre.reencrypt(
-                encapsulatedForAuthor: capsuleForAuthor,
-                rekey: rk,
-              );
-              
-              if (capsuleForFollower.isEmpty) {
-                AppLogger.log('❌ PRE: Client-side re-encryption failed');
+              if (PqGroupKeys.isV3Tag(post.policyTag)) {
+                // Q3 (CPQ3): the grant is the month's group key over ML-KEM; it opens the capsule.
+                symmetricKey = await PqGroupKeys.openWithGrant(
+                    base64.decode(post.encapsulatedForRecipient!), rkBase64, mnemonic, post.policyTag!);
+              } else {
+                AppLogger.log('❌ followers post without a group-key tag: ${post.policyTag}');
                 return null;
               }
-              
-              AppLogger.log('✅ PRE: Re-encrypted capsule (${capsuleForFollower.length} bytes)');
-              
-              // Step 3: Decapsulate with follower's private key to get K
-              AppLogger.log('🔐 PRE: Decapsulating with follower key...');
-              
-              // Derive follower's secret key from mnemonic
-              final seed = bip39.mnemonicToSeed(mnemonic);
-              final skFollower = sha256.convert(seed).bytes as Uint8List;
-              
-              symmetricKey = pre.decapsulateForRecipient(
-                encapsulatedForRecipient: capsuleForFollower,
-                skRecipient: Uint8List.fromList(skFollower),
-                tag: post.policyTag!,
-              );
-              
-              if (symmetricKey.isEmpty) {
-                AppLogger.log('❌ PRE: Decapsulation failed');
-                return null;
-              }
-              
-              AppLogger.log('✅ PRE: Successfully decapsulated symmetric key (${symmetricKey.length} bytes)');
             } catch (e) {
               AppLogger.log('❌ PRE: Error during client-transform: $e');
               symmetricKey = null;

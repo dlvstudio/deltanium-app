@@ -21,6 +21,12 @@ class ChainProfile {
 
   /// ML-DSA-87 public key (base64): once set, the key's requests need its ML-DSA signature too. Null if never set.
   final String? dsa;
+
+  /// Q5: the key this one moved to by a KeyRotation (it signs nothing after), the key it took over, and the key
+  /// that holds the account now (itself when it never rotated).
+  final String? rotatedTo;
+  final String? rotatedFrom;
+  final String? currentKey;
   final bool hasProfile;
   final int followers;
   final int following;
@@ -33,6 +39,9 @@ class ChainProfile {
     this.birthDate,
     this.kem,
     this.dsa,
+    this.rotatedTo,
+    this.rotatedFrom,
+    this.currentKey,
     this.hasProfile = false,
     this.followers = 0,
     this.following = 0,
@@ -46,6 +55,9 @@ class ChainProfile {
         birthDate: j['birthDate'] as String?,
         kem: j['kem'] as String?,
         dsa: j['dsa'] as String?,
+        rotatedTo: j['rotatedTo'] as String?,
+        rotatedFrom: j['rotatedFrom'] as String?,
+        currentKey: j['currentKey'] as String?,
         hasProfile: j['hasProfile'] == true,
         followers: (j['followers'] as num?)?.toInt() ?? 0,
         following: (j['following'] as num?)?.toInt() ?? 0,
@@ -144,7 +156,7 @@ class SocialService {
     return List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
   }
 
-  static Future<WalletResult> _submit(String type, {String? to, Map<String, dynamic>? data}) async {
+  static Future<WalletResult> _submit(String type, {String? to, Map<String, dynamic>? data, Map<String, String>? headers}) async {
     final me = await WalletService.myPublicKey();
     if (me == null) return const WalletResult(false, 401, null, 'Not signed in');
     final fee = await WalletService.txFee();
@@ -155,14 +167,15 @@ class SocialService {
       if (to != null) 'to': to.trim(),
       'fee': fee == fee.roundToDouble() ? fee.toInt() : fee,
       if (data != null) 'data': data,
-    });
+    }, extraHeaders: headers);
   }
 
   /// Sets the signed-in key's public profile on chain (costs the tx fee; free once when moving an old profile).
   /// Empty fields are left out. [birthDate] is yyyy-MM-dd and becomes public. The key's ML-KEM-1024 public key
   /// (derived from its phrase) always goes along as `kem`, so others can wrap content keys for it against quantum attacks,
   /// and its ML-DSA-87 public key as `dsa` (the request carries the ML-DSA signature that proves it holds that key).
-  static Future<WalletResult> setProfile({String? name, String? bio, String? avatar, String? birthDate}) async {
+  /// [bindWork] is the proof of work for a free first binding (PqKeyDirectory.bindWork), sent as X-PQ-Bind-Work.
+  static Future<WalletResult> setProfile({String? name, String? bio, String? avatar, String? birthDate, String? bindWork}) async {
     String? t(String? s) => (s == null || s.trim().isEmpty) ? null : s.trim();
     final kem = await PqKeyDirectory.myKem();
     final dsa = await PqKeyDirectory.myDsa();
@@ -175,7 +188,7 @@ class SocialService {
         if (kem != null) 'kem': kem,
         if (dsa != null) 'dsa': dsa,
       }
-    });
+    }, headers: bindWork == null ? null : {'X-PQ-Bind-Work': bindWork});
   }
 
   static Future<WalletResult> follow(String publicKey) => _submit('Follow', to: publicKey);

@@ -62,12 +62,14 @@ class WalletService {
   }
 
   /// [path] starts with `/api/` and includes any query string (it is part of the signature).
-  static Future<WalletResult> _call(String method, String path, {Object? json, bool signed = true}) async {
+  /// [signAs] ({'publicKey', 'mnemonic'}) signs as another key than the signed-in one (key rotation signs as both).
+  static Future<WalletResult> _call(String method, String path,
+      {Object? json, bool signed = true, Map<String, String>? extraHeaders, Map<String, String>? signAs}) async {
     try {
       final body = json == null ? null : jsonEncode(json);
       var headers = <String, String>{'Content-Type': 'application/json'};
       if (signed) {
-        final auth = await _auth();
+        final auth = signAs ?? await _auth();
         if (auth == null) return const WalletResult(false, 401, null, 'Not signed in');
         headers = await _signedHeaders(
           method: method,
@@ -77,6 +79,7 @@ class WalletService {
           body: body,
         );
       }
+      if (extraHeaders != null) headers = {...headers, ...extraHeaders};
       final base = AppConstants.apiBaseUrl.endsWith('/api')
           ? AppConstants.apiBaseUrl.substring(0, AppConstants.apiBaseUrl.length - 4)
           : AppConstants.apiBaseUrl;
@@ -228,7 +231,9 @@ class WalletService {
 
   /// POST /api/tx/submit signed by the signed-in key: Central charges the fee and forwards the signed request
   /// to every Blocker (ProfileUpdate, Follow, Unfollow).
-  static Future<WalletResult> submitNetworkTx(Map<String, dynamic> tx) => _call('POST', '/api/tx/submit', json: tx);
+  static Future<WalletResult> submitNetworkTx(Map<String, dynamic> tx,
+          {Map<String, String>? extraHeaders, Map<String, String>? signAs}) =>
+      _call('POST', '/api/tx/submit', json: tx, extraHeaders: extraHeaders, signAs: signAs);
 
   static Future<double> txFee() async {
     final m = (await _call('GET', '/api/wallet/tx-fee', signed: false)).map;

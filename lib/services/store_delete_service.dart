@@ -1,3 +1,4 @@
+import 'package:deltanium_app/services/pq_dsa.dart';
 import 'dart:convert';
 
 import 'package:deltanium_app/config/constants.dart';
@@ -61,6 +62,7 @@ class StoreDeleteService {
             'X-User-PubKey': CryptoService.normalizePublicKey(userPublicKey),
             'X-Timestamp': timestamp,
             'X-Signature': signature,
+            ...PqDsa.header('DELETE', 'DELETE$path$timestamp', userMnemonic),
           },
         );
         AppLogger.log('StoreDeleteService: DELETE $endpoint$path -> ${resp.statusCode}');

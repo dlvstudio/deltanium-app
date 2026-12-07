@@ -148,6 +148,11 @@ class _Conn {
           certificateDer: cert.der,
         );
     if (!ok) throw DltpException('node did not prove its registered key');
+    final dsa = await NodeProof.boundDsa(route.nodePublicKey!);
+    if (dsa != null &&
+        !NodeProof.verifyPq(dsaBase64: dsa, pqProofBase64: h['x-node-pq-proof'], certificateDer: cert.der)) {
+      throw DltpException('node did not prove its ML-DSA key');
+    }
   }
 
   Future<DltpResult> call(int id, String method, String path, Map<String, String> headers, List<int> body) async {

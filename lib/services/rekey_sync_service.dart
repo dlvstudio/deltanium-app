@@ -1,3 +1,4 @@
+import 'package:deltanium_app/services/pq_dsa.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:math' as math;
@@ -5,15 +6,14 @@ import 'package:http/http.dart' as http;
 import 'package:deltanium_app/config/constants.dart';
 import 'package:deltanium_app/services/app_logger.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
-import 'package:deltanium_app/services/pre_ffi.dart';
-import 'package:deltanium_app/services/pre_keys.dart';
+import 'package:deltanium_app/services/pq_group_keys.dart';
 import 'package:deltanium_app/services/social_service.dart';
 import 'package:deltanium_app/services/wallet_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:crypto/crypto.dart';
 
-/// Service to sync followers and generate/upload PRE rekeys
-/// Implements Option 3: Delegated Generation (Author generates rk locally)
+/// Grants followers (and subscribers) the author's monthly group keys over ML-KEM (Q3, see PqGroupKeys). Central keeps
+/// the grants in its rekey table; the author's device makes them.
 class RekeySyncService {
   static const String _lastSyncKey = 'pre_rekey_last_sync_timestamp';
   
@@ -26,8 +26,8 @@ class RekeySyncService {
     try {
       AppLogger.log('🔄 REKEY_SYNC: Starting follower sync...');
 
-      // Monthly PRE v2 rotation: everyone who follows now gets this month's followers key (people who left do not).
-      await generateRekeysForTag(mnemonic: mnemonic, userPublicKey: userPublicKey, policyTag: PreKeys.followersTag());
+      // Monthly rotation: everyone who follows now gets this month's group key (people who left do not).
+      await generateRekeysForTag(mnemonic: mnemonic, userPublicKey: userPublicKey, policyTag: PqGroupKeys.followersTag());
 
       // 1. Get last sync timestamp
       final prefs = await SharedPreferences.getInstance();
@@ -45,9 +45,8 @@ class RekeySyncService {
       
       AppLogger.log('📋 REKEY_SYNC: Found ${newFollowers.length} new followers');
       
-      // 3. Tags a new follower gets: PRE v2 followers tags of the last 12 months (recent posts), plus the v1
-      //    yearly tag so old posts stay readable.
-      final tags = [...PreKeys.recentFollowersTags(), 'followers:${DateTime.now().year}'];
+      // 3. A new follower gets the group keys of the last 12 months (recent posts).
+      final tags = PqGroupKeys.recentFollowersTags();
 
       // 4. Generate rekeys for each new follower and tag
       final rekeys = <Map<String, String>>[];
@@ -116,7 +115,7 @@ class RekeySyncService {
     required String userPublicKey,
   }) async {
     try {
-      final tag = PreKeys.subscribersTag(); // PRE v2: a key per month, so a past month's subscriber cannot read later posts
+      final tag = PqGroupKeys.subscribersTag(); // a key per month, so a past month's subscriber cannot read later posts
       final prefs = await SharedPreferences.getInstance();
       final doneKey = 'pre_rekey_subscribers_done_$tag';
       final done = (prefs.getStringList(doneKey) ?? const <String>[]).toSet();
@@ -155,39 +154,39 @@ class RekeySyncService {
     required String policyTag,
   }) async {
     try {
-      // Get author's private key from mnemonic (32 bytes)
-      // Same method as EciesService._getPrivateKeyFromMnemonic
-      // Per-tag author key for PRE v2 tags, the wallet key for v1 tags.
-      final skAuthor = PreKeys.authorSecret(mnemonic, policyTag);
-      
-      // Convert follower public key hex to bytes
-      final followerPkBytes = _hexToBytes(followerPubKey);
-      
-      // Generate rekey using PRE FFI: rk(A→B, tag)
-      final pre = PreFfi.instance();
-      final rkBytes = pre.generateRekey(
-        skAuthor: skAuthor,
-        pkRecipient: followerPkBytes,
-        tag: policyTag,
-      );
-      
-      return rkBytes;
+      // The month's group key wrapped for the follower's ML-KEM key; null when they have none yet (they stay
+      // "missing" and are granted once they publish it).
+      if (!PqGroupKeys.isV3Tag(policyTag)) return null;
+      final grant = await PqGroupKeys.grantFor(mnemonic, policyTag, followerPubKey);
+      return grant == null ? null : base64.decode(grant);
     } catch (e) {
-      AppLogger.log('❌ REKEY_GEN: Error generating rekey: $e');
+      AppLogger.log('❌ REKEY_GEN: Error generating grant: $e');
       return null;
     }
   }
-  
-  /// Convert hex string to bytes
-  static Uint8List _hexToBytes(String hex) {
-    final cleaned = hex.startsWith('0x') ? hex.substring(2) : hex;
-    return Uint8List.fromList(
-      List<int>.generate(
-        cleaned.length ~/ 2,
-        (i) => int.parse(cleaned.substring(i * 2, i * 2 + 2), radix: 16),
-      ),
-    );
+
+  /// Grants [policyTag]'s group key to [followers] (and the author) right away, e.g. after a new post.
+  /// Returns who got one.
+  static Future<Map<String, bool>> grantTag({
+    required String mnemonic,
+    required String userPublicKey,
+    required List<String> followers,
+    required String policyTag,
+  }) async {
+    final results = <String, bool>{};
+    final grants = <Map<String, String>>[];
+    for (final pk in <String>{...followers, userPublicKey}) {
+      final g = await _generateRekey(mnemonic: mnemonic, followerPubKey: pk, policyTag: policyTag);
+      results[pk] = g != null;
+      if (g != null) grants.add({'followerPubKey': pk, 'tag': policyTag, 'rk': base64.encode(g), 'scope': 'tag'});
+    }
+    if (grants.isEmpty) return results;
+    if (!await _uploadRekeysBatch(userPublicKey: userPublicKey, mnemonic: mnemonic, rekeys: grants)) {
+      return {for (final k in results.keys) k: false};
+    }
+    return results;
   }
+  
   
   /// New followers since [sinceTimestamp] (unix seconds): from the chain (Follow txs), plus those Central's old
   /// follows table still has for users who have not moved their follows on chain yet.
@@ -250,6 +249,7 @@ class RekeySyncService {
           'X-User-PubKey': CryptoService.normalizePublicKey(userPublicKey),
           'X-Timestamp': timestamp,
           'X-Signature': signature,
+          ...PqDsa.header(method, dataToSign, mnemonic),
         },
         body: bodyJson,
       );
