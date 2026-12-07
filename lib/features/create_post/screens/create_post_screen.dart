@@ -52,11 +52,10 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   String? _userMnemonic;
   
   // Thêm enum và biến trạng thái
-  // Web: followers posts need Umbral PRE (dart:ffi) — not available yet.
   String _shareType = 'followers';
-  // Option 2 PRE-tag (native only). Web must not create followers posts for now.
+  // Followers/subscribers posts are encrypted under a group key tag (all platforms).
   bool _followersUsePre = true;
-  // TOKENOMICS_V2 §9: subscribers-only posts use the `subscribers:YYYY-MM` PRE tag.
+  // TOKENOMICS_V2 §9: subscribers-only posts use the `subscribers-v3:YYYY-MM` group key tag.
   bool _subscribersOnly = false;
   // Followers posts: monthly group keys granted over ML-KEM (PqGroupKeys).
   String get _preTag => _subscribersOnly ? PqGroupKeys.subscribersTag() : PqGroupKeys.followersTag();

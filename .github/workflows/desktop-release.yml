@@ -16,8 +16,6 @@ permissions:
   contents: write
 
 env:
-  # nucypher/rust-umbral (GPL-3.0) at the commit vendored in deltanium-core.
-  UMBRAL_REF: 6f692dd5f2944889c45185875545a0159ea7b735
   RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
 
 jobs:
@@ -26,13 +24,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { path: app }
-      - uses: actions/checkout@v4
-        with: { repository: dlvstudio/deltanium-core, path: core }
-      - uses: actions/checkout@v4
-        with: { repository: nucypher/rust-umbral, ref: '${{ env.UMBRAL_REF }}', path: core/.vendor/rust-umbral }
-      - name: Build umbral_pre.dll
-        working-directory: core/native/umbral_pre
-        run: cargo build --release
       - uses: subosito/flutter-action@v2
         with: { channel: stable, cache: true }
       - name: Test
@@ -59,7 +50,6 @@ jobs:
         shell: pwsh
         run: |
           $out = "app/build/windows/x64/runner/Release"
-          Copy-Item core/native/umbral_pre/target/release/umbral_pre.dll $out
           Copy-Item app/LICENSE "$out/LICENSE.txt"
           Copy-Item app/desktop/THIRD_PARTY_NOTICES.txt $out
           Rename-Item "$out/deltanium_app.exe" "Deltanium.exe"
@@ -72,22 +62,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { path: app }
-      - uses: actions/checkout@v4
-        with: { repository: dlvstudio/deltanium-core, path: core }
-      - uses: actions/checkout@v4
-        with: { repository: nucypher/rust-umbral, ref: '${{ env.UMBRAL_REF }}', path: core/.vendor/rust-umbral }
-      - name: Build universal libumbral_pre.dylib
-        working-directory: core/native/umbral_pre
-        run: |
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin
-          export MACOSX_DEPLOYMENT_TARGET=10.15
-          cargo build --release --target aarch64-apple-darwin
-          cargo build --release --target x86_64-apple-darwin
-          lipo -create -output libumbral_pre.dylib \
-            target/aarch64-apple-darwin/release/libumbral_pre.dylib \
-            target/x86_64-apple-darwin/release/libumbral_pre.dylib
-          install_name_tool -id @rpath/libumbral_pre.dylib libumbral_pre.dylib
-          lipo -info libumbral_pre.dylib
       - uses: subosito/flutter-action@v2
         with: { channel: stable, cache: true }
       - name: Build macOS app
@@ -95,12 +69,9 @@ jobs:
         run: |
           flutter pub get
           flutter build macos --release
-      - name: Bundle library, sign ad hoc, package
+      - name: Sign ad hoc, package
         run: |
           APP=$(ls -d app/build/macos/Build/Products/Release/*.app | head -1)
-          mkdir -p "$APP/Contents/Frameworks"
-          cp core/native/umbral_pre/libumbral_pre.dylib "$APP/Contents/Frameworks/"
-          codesign --force -s - "$APP/Contents/Frameworks/libumbral_pre.dylib"
           codesign --force -s - --entitlements app/macos/Runner/Release.entitlements "$APP"
           codesign --verify --deep --strict "$APP"
           mkdir -p dist && cp -R "$APP" dist/Deltanium.app
