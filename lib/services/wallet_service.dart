@@ -362,6 +362,12 @@ class WalletService {
 
   // ---------- creator economy ----------
 
+  /// Public: who tipped [author] for [postId], how much and when (newest first), with count and total.
+  static Future<Map<String, dynamic>?> postTips(String postId, String author) async =>
+      (await _call('GET', '/api/tips/post/${Uri.encodeComponent(postId)}?author=${Uri.encodeQueryComponent(author)}',
+              signed: false))
+          .map;
+
   static Future<Map<String, dynamic>?> getPlan(String creatorPublicKey) async =>
       (await _call('GET', '/api/subscription/plan/${Uri.encodeComponent(creatorPublicKey)}', signed: false)).map;
 

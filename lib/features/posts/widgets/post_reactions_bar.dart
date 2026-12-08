@@ -6,6 +6,7 @@ import 'package:deltanium_app/services/reaction_service.dart';
 import 'package:deltanium_app/services/app_logger.dart';
 import 'package:deltanium_app/widgets/confirm_storage_cost_dialog.dart';
 import 'package:deltanium_app/widgets/creator_support.dart';
+import 'package:deltanium_app/features/posts/widgets/post_tips.dart';
 import 'package:deltanium_app/l10n/app_lang.dart';
 
 class PostReactionsBar extends StatefulWidget {
@@ -89,29 +90,40 @@ class _PostReactionsBarState extends State<PostReactionsBar> {
     }
   }
 
+  final _tipsKey = GlobalKey<PostTipsChipState>();
+
   @override
   Widget build(BuildContext context) {
     final owner = widget.post.ownerPubKey;
-    final canTip = owner != null && owner.isNotEmpty && owner != widget.userPublicKey;
-    if (!canTip) return _buildReactions(context);
+    final hasOwner = owner != null && owner.isNotEmpty;
+    final canTip = hasOwner && owner != widget.userPublicKey;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         _buildReactions(context),
-        const SizedBox(width: 8),
-        // TOKENOMICS_V2 §9: tip the author (90% to the creator).
-        IconButton(
-          visualDensity: VisualDensity.compact,
-          tooltip: 'Tip author',
-          icon: Icon(
-            Icons.volunteer_activism_outlined,
-            size: 18,
-            color: widget.isDarkMode
-                ? DeltaniumTheme.darkTextSecondaryColor
-                : DeltaniumTheme.lightTextSecondaryColor,
+        if (canTip) ...[
+          const SizedBox(width: 8),
+          // TOKENOMICS_V2 §9: tip the author (90% to the creator).
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: tr('tip.button'),
+            icon: Icon(
+              Icons.volunteer_activism_outlined,
+              size: 18,
+              color: widget.isDarkMode
+                  ? DeltaniumTheme.darkTextSecondaryColor
+                  : DeltaniumTheme.lightTextSecondaryColor,
+            ),
+            onPressed: () async {
+              final sent = await CreatorSupport.showTipDialog(context, toPublicKey: owner, postId: widget.post.fileId);
+              if (sent) _tipsKey.currentState?.reload();
+            },
           ),
-          onPressed: () => CreatorSupport.showTipDialog(context, toPublicKey: owner, postId: widget.post.fileId),
-        ),
+        ],
+        if (hasOwner) ...[
+          const SizedBox(width: 4),
+          PostTipsChip(key: _tipsKey, postId: widget.post.fileId, author: owner, isDarkMode: widget.isDarkMode),
+        ],
       ],
     );
   }

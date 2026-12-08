@@ -21,17 +21,18 @@ class CreatorSupport {
   /// Default tip: 1,000 D, never more than the balance.
   static const double _defaultTip = 1000;
 
-  static Future<void> showTipDialog(
+  /// Returns true once the tip went through.
+  static Future<bool> showTipDialog(
     BuildContext context, {
     required String toPublicKey,
     String? postId,
     String? name,
   }) async {
     final balance = await WalletService.getBalance();
-    if (!context.mounted) return;
+    if (!context.mounted) return false;
     if (balance != null && balance <= 0) {
       _toast(context, tr('tip.empty'), error: true);
-      return;
+      return false;
     }
     final start = balance == null ? _defaultTip : (balance < _defaultTip ? balance.floorToDouble() : _defaultTip);
     final controller = TextEditingController(text: (start < 1 ? 1 : start).toStringAsFixed(0));
@@ -99,16 +100,17 @@ class CreatorSupport {
                 ),
           ),
     );
-    if (ok != true || !context.mounted) return;
+    if (ok != true || !context.mounted) return false;
     final amount = parse();
-    if (amount == null || amount <= 0) return;
+    if (amount == null || amount <= 0) return false;
     final r = await WalletService.tip(toPublicKey, amount, postId: postId);
-    if (!context.mounted) return;
+    if (!context.mounted) return r.ok;
     if (r.ok) {
       _toast(context, tr('tip.sent', {'d': DFormat.d(amount)}));
     } else {
       _toast(context, tr('tip.failed', {'e': '${r.error}'}), error: true);
     }
+    return r.ok;
   }
 
   static Future<void> showSubscribeDialog(BuildContext context, {required String creatorPublicKey, String? name}) async {
