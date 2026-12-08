@@ -10,6 +10,7 @@ import 'package:deltanium_app/services/dltp/dltp.dart';
 import 'package:deltanium_app/services/dltp/node_proof.dart';
 import 'package:deltanium_app/services/social_service.dart';
 import 'package:flutter/material.dart';
+import 'package:deltanium_app/features/call/call_overlay.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pointycastle/pointycastle.dart';
@@ -85,7 +86,7 @@ class DeltaniumApp extends StatelessWidget {
       title: Network.isMainnet ? 'Deltanium' : 'Deltanium (${Network.name})',
       debugShowCheckedModeBanner: false,
       builder: Network.isMainnet
-          ? null
+          ? (context, child) => CallOverlay(child: child ?? const SizedBox.shrink())
           // A strip above the app instead of a corner ribbon, so it never covers buttons in the app bar.
           : (context, child) => Directionality(
                 textDirection: TextDirection.ltr,
@@ -116,7 +117,7 @@ class DeltaniumApp extends StatelessWidget {
                       child: MediaQuery.removePadding(
                         context: context,
                         removeTop: true,
-                        child: child ?? const SizedBox.shrink(),
+                        child: CallOverlay(child: child ?? const SizedBox.shrink()),
                       ),
                     ),
                   ],

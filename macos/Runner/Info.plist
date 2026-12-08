@@ -28,5 +28,9 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Deltanium uses the camera for end-to-end encrypted video calls.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Deltanium uses the microphone for end-to-end encrypted calls.</string>
 </dict>
 </plist>

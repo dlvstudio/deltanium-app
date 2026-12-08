@@ -5,6 +5,7 @@ import 'package:deltanium_app/config/constants.dart';
 import 'package:deltanium_app/services/crypto_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:deltanium_app/services/app_logger.dart';
+import 'package:deltanium_app/services/call/call_service.dart';
 
 
 class AuthService {
@@ -130,6 +131,7 @@ class AuthService {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(CURRENT_USER_KEY);
       PqKeyDirectory.clear();
+      CallService.instance.stop();
       AppLogger.log('Logged out user');
       return true;
     } catch (e) {

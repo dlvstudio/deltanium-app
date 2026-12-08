@@ -17,6 +17,7 @@ import 'package:deltanium_app/data/mock/mock_data.dart';
 import 'package:deltanium_app/services/auth_service.dart';
 import 'package:deltanium_app/services/app_logger.dart';
 import 'package:deltanium_app/l10n/app_lang.dart';
+import 'package:deltanium_app/services/call/call_service.dart';
 
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
@@ -87,6 +88,7 @@ Future<UserProfile?> _getCurrentUserProfile() async {
         final pubKey = currentUser['publicKey'] ?? '';
         final mnemonic = currentUser['mnemonic'] ?? '';
         if (mnemonic.isNotEmpty) SocialMigration.run(mnemonic: mnemonic, publicKey: pubKey);
+        if (mnemonic.isNotEmpty && pubKey.isNotEmpty) CallService.instance.ensureRunning(pubKey);
         final profile = await UserService().getUserProfile(pubKey);
         if (profile != null) return profile;
       } catch (_) {}

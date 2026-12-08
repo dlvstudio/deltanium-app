@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import 'package:deltanium_app/services/chat_service.dart';
+import 'package:deltanium_app/services/call/call_service.dart';
+import 'package:deltanium_app/features/call/call_overlay.dart';
 import 'package:deltanium_app/services/webrtc_service.dart';
 import 'package:deltanium_app/services/auth_service.dart';
 import 'package:deltanium_app/services/app_logger.dart';
@@ -441,6 +443,13 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
 
   // ========== BUILD UI ==========
 
+  Future<void> _startCall({required bool video}) async {
+    final err = await CallService.instance.call(widget.otherPubKey, video: video);
+    if (err == null || !mounted) return;
+    final text = err == 'no-pq' ? tr('call.noPq') : CallOverlayText.endText(err);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
@@ -487,6 +496,18 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
             ),
           ],
         ),
+        actions: [
+          IconButton(
+            tooltip: tr('call.audio'),
+            icon: Icon(Icons.call_outlined, color: textPrimary),
+            onPressed: () => _startCall(video: false),
+          ),
+          IconButton(
+            tooltip: tr('call.video'),
+            icon: Icon(Icons.videocam_outlined, color: textPrimary),
+            onPressed: () => _startCall(video: true),
+          ),
+        ],
       ),
       body: ContentWidth(maxWidth: 860, child: Column(
         children: [
