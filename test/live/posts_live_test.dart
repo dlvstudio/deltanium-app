@@ -28,6 +28,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'qa_identities.dart';
+
 class _NoHttps extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) =>
@@ -50,8 +52,16 @@ void main() {
   Future<void> actAs(RegisteredIdentity who) =>
       AuthService().setCurrentUser({'email': 'qa@example.test', 'mnemonic': who.mnemonic, 'publicKey': who.publicKey});
 
-  Future<Map<String, dynamic>> contractOf(String fileId) async =>
-      json.decode((await http.get(Uri.parse('${AppConstants.apiBaseUrl}/storedfile/contract/$fileId'))).body) as Map<String, dynamic>;
+  /// Public keys of the Stores holding [fileId]: one StorageOperation (a contract with that Store) per copy, on chain.
+  Future<Set<String>> holdersOf(String fileId) async {
+    for (var i = 0; i < 20; i++) {
+      final r = await http.get(Uri.parse('${AppConstants.apiBaseUrl}/explorer/txs?q=$fileId&type=StorageOperation&includePending=true'));
+      final keys = ((json.decode(r.body) as Map)['items'] as List).map((t) => (t as Map)['to'] as String).toSet();
+      if (keys.length >= AppConstants.replicationFactor) return keys;
+      await Future<void>.delayed(const Duration(seconds: 3));
+    }
+    return {};
+  }
 
   setUpAll(() async {
     if (!enabled) return;
@@ -60,6 +70,8 @@ void main() {
     // Fixed QA identities (GitHub secrets QA_MNEMONIC_A/B/C) so runs do not create accounts; Central allows only a
     // few new accounts per network per day. QA_REGISTER=1 registers them once. Without the secrets: fresh accounts.
     Future<RegisteredIdentity> identity(String name) async {
+      final local = qaIdentity(name); // QA_IDENTITIES file (local runs), see qa_identities.dart
+      if (local != null) return local;
       final phrase = Platform.environment['QA_MNEMONIC_$name']?.trim() ?? '';
       if (phrase.isEmpty) {
         return RegistrationService.register(email: 'qa-live-$run-${name.toLowerCase()}@example.test', fullName: 'QA live $name $run');
@@ -97,10 +109,13 @@ void main() {
     expect(published.uploadedMedia, hasLength(1), reason: 'the attachment was uploaded');
     final fileId = published.uploadedMedia.single['fileId'] as String;
 
-    final contract = await contractOf(fileId);
-    final nodeIds = (contract['storeNodeIds'] as List).cast<String>();
-    expect(nodeIds.length, AppConstants.replicationFactor, reason: 'N-of-M replicas of the attachment');
-    final nodes = {for (final n in await StoreNodeDirectory.listNodes()) n['id'] as String: n};
+    final holders = await holdersOf(fileId);
+    expect(holders.length, AppConstants.replicationFactor, reason: 'N-of-M replicas of the attachment (contracts on chain)');
+    final all = await StoreNodeDirectory.listNodes();
+    String keyOf(Map n) => ((n['publicKey'] ?? n['nodePublicKey'] ?? '') as String).toLowerCase();
+    final nodes = {for (final n in all.where((n) => holders.map((h) => h.toLowerCase()).contains(keyOf(n)))) n['id'] as String: n};
+    final nodeIds = nodes.keys.toList();
+    expect(nodeIds.length, AppConstants.replicationFactor, reason: 'every holder is a listed Store');
 
     for (final id in nodeIds) {
       final https = nodes[id]!['httpsEndpoint'] as String;
