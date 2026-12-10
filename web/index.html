@@ -18,7 +18,25 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="Deltanium is a social network where you hold the keys. Post, follow, and chat without giving up your privacy.">
+  <meta name="description" content="Deltanium is a social network where you hold the keys. Post, follow, chat and call with end-to-end, quantum-resistant encryption (ML-KEM-1024, ML-DSA-87).">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Deltanium">
+  <meta property="og:title" content="Deltanium | Your social life, only yours">
+  <meta property="og:description" content="Deltanium is a social network where you hold the keys. Post, follow, chat and call with end-to-end, quantum-resistant encryption (ML-KEM-1024, ML-DSA-87).">
+  <meta property="og:url" content="https://app.deltanium.com/">
+  <meta property="og:image" content="https://deltanium.com/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://deltanium.com/og.png">
+  <link rel="canonical" href="https://app.deltanium.com/">
+  <script>
+    // Test networks stay out of search results; the public site is deltanium.com.
+    if (/^testnet-|localhost|127\.0\.0\.1/.test(location.hostname)) {
+      var m = document.createElement("meta"); m.name = "robots"; m.content = "noindex, nofollow"; document.head.appendChild(m);
+      var c = document.querySelector('link[rel="canonical"]'); if (c) c.remove();
+    }
+  </script>
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">

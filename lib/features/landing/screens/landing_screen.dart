@@ -58,6 +58,7 @@ class LandingScreen extends StatelessWidget {
                           _CardData(Icons.lock_outline, tr('landing.c1.title'), tr('landing.c1.desc')),
                           _CardData(Icons.chat_bubble_outline, tr('landing.c2.title'), tr('landing.c2.desc')),
                           _CardData(Icons.key_outlined, tr('landing.c3.title'), tr('landing.c3.desc')),
+                          _CardData(Icons.shield_outlined, tr('landing.c4.title'), tr('landing.c4.desc')),
                         ]),
                         SizedBox(height: wide ? 96 : 56),
                         _SectionTitle(kicker: tr('landing.earn.kicker'), title: tr('landing.earn.title')),

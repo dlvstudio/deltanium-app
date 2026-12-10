@@ -472,3 +472,32 @@ To provide a smooth user experience and avoid a confirmation popup for every mes
 - Each chat message upload triggers a `StorageOperation` transaction on the blockchain.
 - The transaction includes the `contractId`, `ownerPubKey`, and `metadataHash`.
 - This ensures the storage node is paid and the message existence is immutable.
+
+---
+
+## Gọi 1-1 (thoại, video) – mainnet 2026-12-08
+
+Gọi trực tiếp P2P qua WebRTC giữa hai thiết bị. Mã: `lib/services/call/` (`call_crypto.dart`, `call_service.dart`), giao diện `lib/features/call/call_overlay.dart`; Central: `Services/CallRelay.cs`, `Controllers/CallController.cs`.
+
+**Tín hiệu (Central chỉ chuyển, không giữ):**
+
+| Method | Endpoint | Ghi chú |
+|--------|----------|---------|
+| POST | `/api/call/signal` | `{to, kind, callId, payload}`; kind: offer, answer, ice, hangup, reject, busy. Lời mời không xếp hàng nếu người nhận không online (`reachable=false`) |
+| POST | `/api/call/poll` | Long-poll 25 giây, lấy và xoá tin của mình |
+| GET | `/api/call/ice` | Danh sách STUN/TURN (`Call:IceServers` hoặc env `CALL_ICE_SERVERS`) |
+
+- Dùng POST có ký (ECDSA + ML-DSA-87) để mỗi chữ ký chỉ dùng một lần. Hộp thư chỉ trong bộ nhớ: tin sống tối đa 60 giây, tối đa 64 tin, 6 lời mời/phút. `/api/call` và `/api/chat/signaling` không bao giờ ghi log (`RequestResponseLoggingMiddleware.NeverLogged`).
+- Chỉ đổ chuông khi người nhận đang mở app **và** đang theo dõi người gọi; nếu không thì từ chối lặng lẽ.
+
+**Khoá và mã hoá:**
+
+- Không trickle ICE: SDP mang đủ candidate, nên offer và answer mỗi bên là một thông điệp ký `{body, sig, pq}` (`deltanium/call v1`).
+- Người gọi gửi khoá ML-KEM-1024 và khoá secp256k1 dùng một lần; người nghe trả bản mã ML-KEM và khoá ECDH của mình. `K = HKDF-SHA256(ss_kem ‖ ss_ecdh, salt = callId, info = "deltanium/call v1" ‖ sha256(offer) ‖ sha256(answer))`.
+- Khoá theo chiều ("caller to callee", "callee to caller"), đổi (ratchet) mỗi 5 phút. Khung hình mã hoá bằng FrameCryptor (AES-GCM, khoá 128 bit dẫn từ K) bên trong DTLS-SRTP. Web cần `web/e2ee.worker.dart.js` (biên dịch từ dart_webrtc 1.7.0).
+- SAS: 4 emoji từ `HKDF(K, "sas")`, hai bên so để chắc không có người ở giữa.
+- **Không lưu cuộc gọi**: không lịch sử trong app, không log, không lên chuỗi; khoá xoá khi gác máy.
+
+**Kiểm tra:** `test/call_crypto_test.dart` (bắt tay, giả mạo, MITM); `integration_test/call_lab_main.dart` (cuộc gọi WebRTC thật trong Chrome với media giả: hai đầu giải mã được video của nhau, khoá sai thì không giải mã được gì).
+
+**Chưa có:** TURN riêng (gọi giữa hai mạng NAT chặt có thể không nối được); đổ chuông khi app đóng (push).
